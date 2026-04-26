@@ -33,9 +33,9 @@ Sistema de vigilancia acústica forense para la detección automatizada de silba
 
 | Categoría | Score | Acción |
 |-----------|-------|--------|
-| **Descartado** | < 0.30 | Registro en logs, no guarda audio |
-| **Sospechoso** | 0.30 - 0.80 | Guarda audio, revisión manual |
-| **Silbato Confirmado** | ≥ 0.80 | Guarda audio + alerta email, alta prioridad |
+| **Descartado** | < 0.35 | Registro en logs, no guarda audio |
+| **Sospechoso** | 0.35 - 0.65 | Guarda audio, revisión manual |
+| **Silbato Confirmado** | ≥ 0.65 | Guarda audio + alerta email, alta prioridad |
 
 ## Estructura del Proyecto
 

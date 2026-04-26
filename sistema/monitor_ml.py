@@ -45,7 +45,11 @@ DIR_SOS = DIR_EVID / "sospechosos"
 LOG_FILE = LOGS / "maestro_ml.log"
 ML_MODEL_PATH = BASE / "sistema" / "detector_ml" / "modelo_v6_4_fundacional.pkl"
 
-CONFIG = {"umbral_probabilidad": 0.8, "chunk_segundos": 1.0, "framerate": 44100}
+# Umbrales calibrados para modelo v6.4 (F1=0.8006, mejor generalización)
+# - Descartado: < 0.35 (ruido ambiente)
+# - Sospechoso: 0.35 - 0.65 (guardar para revisión)
+# - Silbato: >= 0.65 (alerta + firma digital)
+CONFIG = {"umbral_probabilidad": 0.65, "chunk_segundos": 1.0, "framerate": 44100}
 RUNNING = True
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 ML_MODEL = ML_SCALER = ML_CLF = SIG_POS = SIG_NEG = None
@@ -372,7 +376,8 @@ def main():
         conf = prediction["confidence"]
         log(f"[{ts_short}] ML -> Prob: {prob:.3f} (conf: {conf:.3f})")
         
-        if prob < 0.3:
+        # Umbral descartado ajustado para v6.4 (mejor separación ruido/silbato)
+        if prob < 0.35:
             log(f"[{ts_short}] DESCARTADO")
             if prev_chunk and Path(prev_chunk).exists():
                 Path(prev_chunk).unlink(missing_ok=True)
