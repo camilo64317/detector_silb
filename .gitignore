@@ -1,0 +1,63 @@
+# =============================================================================
+# GITIGNORE - Sistema Forense de Monitoreo Acústico Judicial v6.4
+# =============================================================================
+
+# ------------------------------------------------------------------------------
+# ARCHIVOS SENSIBLES (NUNCA subir a GitHub)
+# ------------------------------------------------------------------------------
+
+# Credenciales y configuración privada
+sistema/config/gmail.env
+sistema/config/*.env
+sistema/config/*.key
+.env
+*.pem
+
+# Claves GPG privadas (solo la pública va en auditoria/)
+.gnupg/private-keys-v1.d/
+.gnupg/*.private
+.gnupg/secring*
+.gnupg/ssh*
+
+# Logs operativos (se generan en runtime)
+sistema/logs/*.log
+sistema/logs/*.out
+
+# Archivos temporales (chunks de audio en proceso)
+sistema/tmp/*.wav
+sistema/tmp/*.txt
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# ------------------------------------------------------------------------------
+# EVIDENCIA CAPTURADA (protegida por cadena de custodia)
+# ------------------------------------------------------------------------------
+
+# Toda la evidencia forense real va en otro lugar (backup local)
+# Solo subimos el directorio vacío como referencia
+evidencia/*
+!evidencia/.gitkeep
+
+# ------------------------------------------------------------------------------
+# SISTEMA OPERATIVO
+# ------------------------------------------------------------------------------
+
+# PIDs de procesos
+sistema/monitor.pid
+*.pid
+
+# Firmas GPG individuales del corpus (se regeneran en runtime)
+entrenamiento/firmas/*.sig
+
+# Archivos de respaldo
+*.bak
+*.backup
+*.old
+*~
+
+# =============================================================================

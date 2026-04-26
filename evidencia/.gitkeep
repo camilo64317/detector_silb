@@ -1,0 +1,24 @@
+# Directorio de Evidencia Forense
+
+Este directorio contiene la evidencia capturada por el Sistema de Monitoreo Acústico Judicial.
+
+## Estructura
+
+```
+evidencia/
+├── YYYYMMDD/           # Sesión diaria
+│   ├── evento_XXX.wav  # Eventos capturados
+│   ├── evento_XXX.wav.sig  # Firma GPG del evento
+│   └── session.log     # Log de la sesión
+```
+
+## Cadena de Custodia
+
+- Cada evento está firmado digitalmente con GPG
+- Las firmas se almacenan en archivos `.sig`
+- La integridad puede verificarse con `auditoria/verificar_integridad.py`
+
+## Nota
+
+Este directorio está protegido por `.gitignore`. La evidencia real NO se sube a GitHub,
+ solo se mantiene en backups locales con control de cadena de custodia.
