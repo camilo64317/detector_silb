@@ -12,7 +12,6 @@ from datetime import datetime
 
 BASE = Path('/home/userland/sonido-monitor')
 CODE = BASE / "sistema"
-CODE = BASE / "sistema"
 INVENTARIO = BASE / "evidencia" / "INVENTARIO_MAESTRO.csv"
 
 def sha256_file(path):

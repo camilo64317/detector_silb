@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-MONITOR MAESTRO v6.1 - ML SUPERVISADO
-F1: 0.9862 | 72+30 muestras | Horario: 19:00-06:00 Bogotá
+MONITOR FORENSE v6.4 - Sistema de Monitoreo Acústico Judicial
+F1: 0.8006 | Corpus: 95 positivos + 388 negativos | Horario: 19:00-06:00 Bogotá
+Validado con K-Fold Cross Validation | Features: 184 (MFCCs + Espectral + Temporal)
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct
@@ -18,10 +19,10 @@ from sistema.detector_ml.features_exquisitos import extract_features_exquisitos,
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "6.3_ML_V2_71POS_500NEG_F1_95"
+VERSION = "6.4_FUNDACIONAL_95POS_388NEG_F1_8006"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
-ENV_FILE = BASE / "sistema" / "gmail.env"
+ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
 TMP = CODE / "tmp"
 LOGS = CODE / "logs"
 
@@ -337,8 +338,8 @@ def main():
     global RUNNING
     ensure_dirs()
     log("=" * 70)
-    log(f"MONITOR MAESTRO {VERSION}")
-    log("F1: 0.9862 | Horario: 19:00-06:00 | Intensidad acustica activa")
+    log(f"MONITOR FORENSE {VERSION}")
+    log("F1: 0.8006 | Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
     
     init_ml_model()
@@ -432,7 +433,7 @@ def main():
 
         # Metadata forense completa
         meta = {
-            "sistema": "MONITOR_MAESTRO_v6.3",
+            "sistema": "MONITOR_FORENSE_v6.4",
             "version": VERSION,
             "hostname": socket.gethostname(),
             "timestamp": datetime.now(ZoneInfo(TZ_NAME)).strftime("%Y-%m-%dT%H:%M:%S%z"),  # ISO 8601 con offset -0500

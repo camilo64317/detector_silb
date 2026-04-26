@@ -1,39 +1,11 @@
-================================================================================
-CADENA DE CUSTODIA FORENSE - SISTEMA SOFTWARE v6.4
-Sistema de Monitoreo Acústico Judicial - Código Fuente y Configuración
-================================================================================
+# MANIFEST_SISTEMA.txt - Hashes SHA-256 de archivos críticos del sistema
+# Sistema Forense de Monitoreo Acústico Judicial v6.4
+# Generado: 2026-04-26T05:31:50Z
+#
 
-CASO: Software de Detección de Perturbaciones Acústicas
-FECHA CREACIÓN: 2026-04-26T23:00:00-05:00
-ÚLTIMA ACTUALIZACIÓN: 2026-04-26T04:59:49+00:00
-PERITO RESPONSABLE: Sistema Automatizado de Monitoreo Forense
-
-DESCRIPCIÓN:
-Este MANIFEST documenta todos los archivos de código fuente y configuración
-que conforman el sistema de detección forense.
-
-COMPONENTES DEL SISTEMA:
-- Monitor principal: Captura y clasificación de audio en tiempo real
-- Detector: Extracción de características acústicas
-- Módulo ML: Modelo de aprendizaje automático v6.4
-- Firma digital: Gestión criptográfica de evidencia
-
-================================================================================
-LISTADO DE ARCHIVOS DE SISTEMA CON HASHES SHA-256
-================================================================================
-
-# CÓDIGO PRINCIPAL
-8b0d7c4f434977e3fd7d245da4d0a0fde26ec541511723631bd8c36a4d0fd728 | 21189 | sistema/monitor_ml.py
-f1ac7bef229a4e3ebff83d3d3faf68b18509c8b7755e386a88fe7eae2eb45cec | 8026 | sistema/detector.py
-4d132b7dad20ddca0f0c3a5c004304adf367e658fb4d7b0ce944682c1be0617a | 179 | sistema/gmail.env
-
-# MÓDULO DETECTOR ML
-3693b27eb9e675579a46e6798679ee8b5debc5f334c87b7e7da972d143791986 | 9232 | sistema/detector_ml/features_exquisitos.py
-b7078039d156e736db263a523ca6df23bb405a685f79d39d12c21f5f4b6ec1ee | 1126287 | sistema/detector_ml/modelo_v6_4_fundacional.pkl
-
-# MÓDULO DE AUDITORÍA
-b2b0c05a28aeb2609f7a5c5b06a123888aa40f711b346deceac22f8884658a06 | 3361 | auditoria/firma_digital.py
-ac509de541ec9257c623d9f3859ca3db650c082c07413626c9eddfde4eb74f24 | 9946 | auditoria/verificar_integridad.py
-================================================================================
-FIN DEL MANIFIESTO DE SISTEMA
-================================================================================
+0f5f75ceb1d483c3190bb9019efe61e6e6e85dc766eb68753e7b476439848b58 | sistema/monitor_ml.py | sistema/monitor_ml.py
+f1ac7bef229a4e3ebff83d3d3faf68b18509c8b7755e386a88fe7eae2eb45cec | sistema/detector.py | sistema/detector.py
+3693b27eb9e675579a46e6798679ee8b5debc5f334c87b7e7da972d143791986 | sistema/detector_ml/features_exquisitos.py | sistema/detector_ml/features_exquisitos.py
+b7078039d156e736db263a523ca6df23bb405a685f79d39d12c21f5f4b6ec1ee | sistema/detector_ml/modelo_v6_4_fundacional.pkl | sistema/detector_ml/modelo_v6_4_fundacional.pkl
+2e8bf0a1c20f5f063d5116948838ae990db159304a0bfabfadcac5b7010d1ed7 | auditoria/firma_digital.py | auditoria/firma_digital.py
+ac509de541ec9257c623d9f3859ca3db650c082c07413626c9eddfde4eb74f24 | auditoria/verificar_integridad.py | auditoria/verificar_integridad.py
