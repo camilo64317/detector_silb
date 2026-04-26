@@ -249,13 +249,12 @@ def generar_espectrograma(wav_path, output_path, titulo, es_forense=True):
         return False
 
 def enviar_email(cfg, archivos, meta):
-    """Envía email con formato forense completo para tribunal"""
+    """Envía notificación forense concisa y contundente"""
     try:
         pred = meta['ml_prediction']
-        prob, conf = pred['prob_silbato'], pred['confidence']
+        prob = pred['prob_silbato']
         intensidad = meta.get('intensidad', {})
         es_pert = intensidad.get('es_perturbador', False)
-        nivel = intensidad.get('nivel', 'NORMAL')
         cadena = meta.get('cadena', {})
 
         num_registro = cadena.get('numero', 0)
@@ -265,46 +264,36 @@ def enviar_email(cfg, archivos, meta):
         msg["From"] = cfg.get("SMTP_USER", "")
         msg["To"] = cfg.get("EMAIL_DESTINO", "")
         msg["Date"] = formatdate(localtime=True)
+        msg["Subject"] = f"[EVIDENCIA #{num_registro:04d}] {'PERTURBACIÓN GRAVE' if es_pert else 'Evento detectado'} - {fecha_iso}"
 
-        if es_pert:
-            msg["Subject"] = f"[Registro forense #{num_registro}] Perturbacion acustica nocturna"
-        else:
-            msg["Subject"] = f"[Registro forense #{num_registro}] Evento acustico detectado"
+        body = f"""EVIDENCIA FORENSE - Registro #{num_registro:04d}
+═══════════════════════════════════════════════════════════════
 
-        body = f"""Se remite registro forense de perturbacion acustica nocturna correspondiente a un evento detectado, documentado y preservado mediante el sistema de monitoreo tecnico implementado para la observacion sistematica de esta clase de incidencias.
+FECHA/HORA CERTIFICADA: {fecha_iso}
+UBICACIÓN: {meta.get('hostname', 'dispositivo')}
+CLASIFICACIÓN: {'SILBATO - PERTURBACIÓN GRAVE' if espert else 'Evento sospechoso'}
 
-La presente constancia reune en un solo asiento los datos de identificacion temporal del evento, sus metricas acusticas relevantes, la evaluacion comparativa frente a las firmas de referencia configuradas y los elementos de trazabilidad, integridad criptografica y conservacion disponibles para su verificacion posterior.
+MÉTRICAS TÉCNICAS
+─────────────────
+Probabilidad ML: {prob:.2%} (umbral: 65%)
+Intensidad RMS: {intensidad.get('db_rms', -100):.1f} dB
+Variación: {meta.get('delta_db', 0):+.1f} dB vs ambiente
+Nivel: {intensidad.get('nivel', 'N/A')}
 
-Referencia del registro: {num_registro}
-Fecha y hora del registro: {fecha_iso}
-Equipo de captura: {meta.get('hostname', 'localhost')}
+TRAZABILIDAD CRIPTOGRÁFICA
+──────────────────────────
+Hash contenido: {cadena.get('hash_contenido', 'N/A')[:16]}...
+Hash cadena: {cadena.get('hash_cadena', 'N/A')[:16]}...
+Evento previo: #{cadena.get('numero', 0)-1 if cadena.get('numero', 0) > 1 else 'N/A'}
 
-Evaluacion comparativa
-Coincidencia con firma positiva: {pred.get('score_pos_orig', 0):.6f}
-Coincidencia con firma negativa: {pred.get('score_neg_orig', 0):.6f}
-Probabilidad ML (silbato): {prob:.6f}
-Confianza de prediccion: {conf:.6f}
+ARCHIVOS ADJUNTOS ({len([a for a in archivos if Path(a).exists()])}):
+{chr(10).join(['  • ' + Path(a).name for a in archivos if Path(a).exists()])}
 
-Indicadores acusticos del evento
-Nivel previo: {meta.get('db_previo', -100):.2f} dBFS
-Nivel del evento: {meta.get('db_trigger', -100):.2f} dBFS
-Nivel posterior: {meta.get('db_posterior', -100):.2f} dBFS
-Variacion registrada: {meta.get('delta_db', 0):+.2f} dB
-Intensidad RMS: {intensidad.get('db_rms', -100):.2f} dB
-Intensidad Peak: {intensidad.get('db_peak', -100):.2f} dB
-Nivel de perturbacion: {nivel}
-{'⚠️ PERTURBACION GRAVE DETECTADA' if es_pert else 'Nivel dentro de parametros normales'}
-
-Elementos de trazabilidad
-Hash de contenido: {cadena.get('hash_contenido', 'N/A')}
-Hash encadenado: {cadena.get('hash_cadena', 'N/A')}
-Hash anterior: {cadena.get('hash_anterior', 'N/A')}
-
-Documentos y soportes adjuntos
-{chr(10).join(['- ' + Path(a).name + ' | SHA-256: ' + sha256_file(Path(a))[:32] + '...' for a in archivos if Path(a).exists()])}
-
-La presente comunicacion se emite como constancia tecnica automatizada del evento registrado y de los soportes asociados a su identificacion, conservacion y verificacion.
+───────────────────────────────────────────────────────────────
+Sistema Forense v6.4 | F1=0.8006 | Cadena de custodia activa
+Verificación: python3 auditoria/verificar_integridad.py
 """
+        msg.set_content(body)
         msg.set_content(body)
 
         # Adjuntar archivos con descripcion forense
