@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v6.4 - Sistema de Monitoreo Acústico Judicial
-F1: 0.8006 | Corpus: 95 positivos + 388 negativos | Horario: 19:00-06:00 Bogotá
-Validado con K-Fold Cross Validation | Features: 184 (MFCCs + Espectral + Temporal)
+MONITOR FORENSE v7.0 - Sistema de Monitoreo Acústico Judicial
+F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
+Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
+Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct
@@ -15,11 +16,11 @@ import pickle, numpy as np
 
 sys.path.insert(0, str(Path.home() / "sonido-monitor"))
 from detector import extract_features as detector_extract, score_match
-from sistema.detector_ml.features_exquisitos import extract_features_exquisitos, features_to_vector
+from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisitos, features_to_vector
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "6.4_FUNDACIONAL_95POS_388NEG_F1_8006"
+VERSION = "7.0_PONDERADA_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
@@ -43,13 +44,13 @@ DIR_META = DIR_EVID / "metadata"
 DIR_SYS = DIR_EVID / "sistema_inmutable"
 DIR_SOS = DIR_EVID / "sospechosos"
 LOG_FILE = LOGS / "maestro_ml.log"
-ML_MODEL_PATH = BASE / "sistema" / "detector_ml" / "modelo_v6_4_fundacional.pkl"
+ML_MODEL_PATH = BASE / "sistema" / "detector_ml" / "modelo_v7_0_ponderado.pkl"
 
-# Umbrales calibrados para modelo v6.4 (F1=0.8006, mejor generalización)
-# - Descartado: < 0.35 (ruido ambiente)
-# - Sospechoso: 0.35 - 0.65 (guardar para revisión)
-# - Silbato: >= 0.65 (alerta + firma digital)
-CONFIG = {"umbral_probabilidad": 0.65, "chunk_segundos": 1.0, "framerate": 44100}
+# Umbrales AGRESIVOS v7.0 - Optimizados para capturar perturbadores
+# - Descartado: < 0.12 (solo ruido absoluto)
+# - Sospechoso: 0.12 - 0.35 (guardar para revisión)
+# - Silbato: >= 0.35 (alerta + firma digital)
+CONFIG = {"umbral_probabilidad": 0.35, "chunk_segundos": 1.0, "framerate": 44100}
 RUNNING = True
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 ML_MODEL = ML_SCALER = ML_CLF = SIG_POS = SIG_NEG = None
@@ -271,11 +272,11 @@ def enviar_email(cfg, archivos, meta):
 
 FECHA/HORA CERTIFICADA: {fecha_iso}
 UBICACIÓN: {meta.get('hostname', 'dispositivo')}
-CLASIFICACIÓN: {'SILBATO - PERTURBACIÓN GRAVE' if espert else 'Evento sospechoso'}
+CLASIFICACIÓN: {'SILBATO - PERTURBACIÓN GRAVE' if es_pert else 'Evento sospechoso'}
 
 MÉTRICAS TÉCNICAS
 ─────────────────
-Probabilidad ML: {prob:.2%} (umbral: 65%)
+Probabilidad ML: {prob:.2%} (umbral: 35%)
 Intensidad RMS: {intensidad.get('db_rms', -100):.1f} dB
 Variación: {meta.get('delta_db', 0):+.1f} dB vs ambiente
 Nivel: {intensidad.get('nivel', 'N/A')}
@@ -290,7 +291,7 @@ ARCHIVOS ADJUNTOS ({len([a for a in archivos if Path(a).exists()])}):
 {chr(10).join(['  • ' + Path(a).name for a in archivos if Path(a).exists()])}
 
 ───────────────────────────────────────────────────────────────
-Sistema Forense v6.4 | F1=0.8006 | Cadena de custodia activa
+Sistema Forense v7.0 | F1=0.7349 | 365 features | Perturbadores 2x
 Verificación: python3 auditoria/verificar_integridad.py
 """
         msg.set_content(body)
@@ -332,7 +333,9 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("F1: 0.8006 | Horario: 19:00-06:00 | Cadena de custodia activa")
+    log("v7.0 AGRESIVA | Umbrales: 0.12 (descarte), 0.35 (sospechoso)")
+    log("Features: 365 dim | Perturbadores ponderados 2x")
+    log("Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
     
     init_ml_model()
@@ -365,8 +368,8 @@ def main():
         conf = prediction["confidence"]
         log(f"[{ts_short}] ML -> Prob: {prob:.3f} (conf: {conf:.3f})")
         
-        # Umbral descartado ajustado para v6.4 (mejor separación ruido/silbato)
-        if prob < 0.35:
+        # Umbral AGRESIVO v7.0 - Descartar solo ruido absoluto
+        if prob < 0.12:
             log(f"[{ts_short}] DESCARTADO")
             if prev_chunk and Path(prev_chunk).exists():
                 Path(prev_chunk).unlink(missing_ok=True)
