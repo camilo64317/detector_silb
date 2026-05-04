@@ -489,12 +489,10 @@ def main():
         if sig_json and Path(sig_json).exists():
             archivos_envio.append(sig_json)
 
-        # Solo enviar email si es perturbación acústica grave
-        if intensidad.get("es_perturbador", False):
-            enviar_email(cfg, archivos_envio, meta)
-            log(f"[INFO] Email forense enviado - Perturbación grave #{num:04d}")
-        else:
-            log(f"[INFO] Evento forense #{num:04d} guardado localmente")
+        # Enviar email de TODO EVT confirmado (modelo v7.0 especializado en perturbadores)
+        # El umbral de probabilidad 0.35 ya filtra solo los silbatos reales
+        enviar_email(cfg, archivos_envio, meta)
+        log(f"[INFO] Email forense enviado - EVT #{num:04d} | ML: {prob:.3f} | dB: {intensidad.get('db_rms', -100):+.1f}")
         
         if prev_chunk and Path(prev_chunk).exists():
             Path(prev_chunk).unlink(missing_ok=True)
