@@ -250,7 +250,7 @@ def generar_espectrograma(wav_path, output_path, titulo, es_forense=True):
         return False
 
 def enviar_email(cfg, archivos, meta):
-    """Envía notificación forense concisa y contundente"""
+    """Envía notificación forense completa con trazabilidad criptográfica"""
     try:
         pred = meta['ml_prediction']
         prob = pred['prob_silbato']
@@ -261,40 +261,81 @@ def enviar_email(cfg, archivos, meta):
         num_registro = cadena.get('numero', 0)
         fecha_iso = meta.get('timestamp', 'N/A')
 
+        # Leer inventario para incluir últimos eventos anteriores
+        inventario_path = BASE / "evidencia" / "INVENTARIO_MAESTRO.csv"
+        ultimos_eventos = []
+        if inventario_path.exists():
+            try:
+                with open(inventario_path, 'r') as inv:
+                    lines = inv.readlines()
+                    # Últimos 5 eventos antes del actual
+                    for line in lines[-6:-1]:  # Excluir header y evento actual
+                        if line.strip() and ',' in line:
+                            parts = line.strip().split(',')
+                            if len(parts) >= 2:
+                                evt_num = parts[0]
+                                evt_fecha = parts[1]
+                                evt_db = parts[11] if len(parts) > 11 else 'N/A'
+                                ultimos_eventos.append(f"  #{evt_num} | {evt_fecha} | {evt_db} dB")
+            except:
+                pass
+
         msg = EmailMessage()
         msg["From"] = cfg.get("SMTP_USER", "")
         msg["To"] = cfg.get("EMAIL_DESTINO", "")
         msg["Date"] = formatdate(localtime=True)
-        msg["Subject"] = f"[EVIDENCIA #{num_registro:04d}] {'PERTURBACIÓN GRAVE' if es_pert else 'Evento detectado'} - {fecha_iso}"
+        msg["Subject"] = f"[EVIDENCIA #{num_registro:04d}] {'⚠️ PERTURBACIÓN GRAVE' if es_pert else '🔔 Evento detectado'} - {fecha_iso}"
 
         body = f"""EVIDENCIA FORENSE - Registro #{num_registro:04d}
 ═══════════════════════════════════════════════════════════════
 
 FECHA/HORA CERTIFICADA: {fecha_iso}
 UBICACIÓN: {meta.get('hostname', 'dispositivo')}
-CLASIFICACIÓN: {'SILBATO - PERTURBACIÓN GRAVE' if es_pert else 'Evento sospechoso'}
+CLASIFICACIÓN: {'🔥 SILBATO - PERTURBACIÓN GRAVE' if es_pert else '🔔 Evento sospechoso'}
 
 MÉTRICAS TÉCNICAS
 ─────────────────
 Probabilidad ML: {prob:.2%} (umbral: 35%)
-Intensidad RMS: {intensidad.get('db_rms', -100):.1f} dB
+Intensidad RMS: {intensidad.get('db_rms', -100):+.1f} dB
 Variación: {meta.get('delta_db', 0):+.1f} dB vs ambiente
 Nivel: {intensidad.get('nivel', 'N/A')}
+Peak: {intensidad.get('peak_amp', 0):.4f} ({intensidad.get('db_peak', -100):+.1f} dB)
 
 TRAZABILIDAD CRIPTOGRÁFICA
 ──────────────────────────
-Hash contenido: {cadena.get('hash_contenido', 'N/A')[:16]}...
-Hash cadena: {cadena.get('hash_cadena', 'N/A')[:16]}...
-Evento previo: #{cadena.get('numero', 0)-1 if cadena.get('numero', 0) > 1 else 'N/A'}
+Hash SHA-256 (completo):
+{cadena.get('hash_contenido', 'N/A')}
+
+Hash Cadena de Custodia:
+{cadena.get('hash_cadena', 'N/A')}
+
+Evento Previo: #{cadena.get('numero', 0)-1 if cadena.get('numero', 0) > 1 else 'N/A'}
+Primera Ejecución: {cadena.get('primera_ejecucion', 'N/A')}
+
+HISTORIAL RECIENTE (últimos 5 eventos):
+─────────────────────────────────────
+"""
+        if ultimos_eventos:
+            body += "\n".join(ultimos_eventos)
+        else:
+            body += "  (No hay eventos anteriores)"
+
+        body += f"""
 
 ARCHIVOS ADJUNTOS ({len([a for a in archivos if Path(a).exists()])}):
-{chr(10).join(['  • ' + Path(a).name for a in archivos if Path(a).exists()])}
+────────────────────────────────
+"""
+        for a in archivos:
+            if Path(a).exists():
+                size = Path(a).stat().st_size
+                body += f"  • {Path(a).name} ({size:,} bytes)\n"
 
+        body += """
 ───────────────────────────────────────────────────────────────
 Sistema Forense v7.0 | F1=0.7349 | 365 features | Perturbadores 2x
-Verificación: python3 auditoria/verificar_integridad.py
+Validación: python3 auditoria/verificar_integridad.py
+Inventario: evidencia/INVENTARIO_MAESTRO.csv
 """
-        msg.set_content(body)
         msg.set_content(body)
 
         # Adjuntar archivos con descripcion forense
