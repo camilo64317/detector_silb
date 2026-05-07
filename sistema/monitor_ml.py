@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v7.0 - Sistema de Monitoreo Acústico Judicial
+MONITOR FORENSE v7.2 - Sistema de Monitoreo Acústico Judicial
 F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
 Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
 Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
+Captura: Secuencias completas, reporta chunk más fuerte
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct
@@ -20,7 +21,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.0_PONDERADA_88POS_765NEG_F1_7349"
+VERSION = "7.2_SECUENCIAS_SOSP_20MAX_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
@@ -46,11 +47,12 @@ DIR_SOS = DIR_EVID / "sospechosos"
 LOG_FILE = LOGS / "maestro_ml.log"
 ML_MODEL_PATH = BASE / "sistema" / "detector_ml" / "modelo_v7_0_ponderado.pkl"
 
-# Umbrales AGRESIVOS v7.0 - Optimizados para capturar perturbadores
+# Umbrales v7.2 - Captura secuencial + SOSP por prudencia
 # - Descartado: < 0.12 (solo ruido absoluto)
-# - Sospechoso: 0.12 - 0.35 (guardar para revisión)
-# - Silbato: >= 0.35 (alerta + firma digital)
-CONFIG = {"umbral_probabilidad": 0.35, "umbral_sospechoso": 0.25,
+# - Pre-silbato: 0.12 - 0.20 (solo buffer, no guarda)
+# - Sospechoso: 0.20 - 0.35 (guarda, max 20 por sesión)
+# - Silbato: >= 0.35 (alerta + firma digital + secuencia completa)
+CONFIG = {"umbral_probabilidad": 0.35, "umbral_sospechoso": 0.20,
           "chunk_segundos": 1.0, "framerate": 44100,
           "buffer_chunks": 10, "post_silbato_chunks": 5}
 RUNNING = True
@@ -376,9 +378,9 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.1 SECUENCIAS | Umbrales: 0.12 (descarte), 0.25 (sospechoso), 0.35 (silbato)")
-    log("Buffer: 10 chunks pre + 5 post silbato | Concatena secuencias")
-    log("Features: 365 dim | Perturbadores ponderados 2x")
+    log("v7.2 SECUENCIAS + SOSP | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
+    log("Buffer: 10 chunks pre + 5 post silbato | Reporta chunk MAS FUERTE")
+    log("SOSP: max 20 por sesión | Features: 365 dim | Perturbadores 2x")
     log("Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
 
@@ -561,23 +563,37 @@ def main():
             prev_chunk = cur_chunk
             continue
 
-        # 0.12 <= prob < 0.35 → Solo agregar al buffer para contexto
-        # NO guardar como SOSP (evitar miles de archivos inútiles)
-        if prob < CONFIG["umbral_probabilidad"]:
+        # === PRE-SILBATO (0.12 <= prob < 0.20) → Solo buffer, no guardar ===
+        if prob < 0.20:
             log(f"[{ts_short}] PRE-SILBATO: {prob:.3f} | dB: {db_cur:+.1f}")
-            # Agregar al buffer (se usará si viene un silbato después)
             chunk_buffer.append((cur_chunk, prob, db_cur, ts_short))
             if len(chunk_buffer) > BUFFER_SIZE:
                 old = chunk_buffer.pop(0)
                 if old[0] and Path(old[0]).exists():
                     Path(old[0]).unlink(missing_ok=True)
-
             if prev_chunk and Path(prev_chunk).exists():
                 Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
             continue
 
-        # SILBATO CONFIRMADO (prob >= 0.35) - INICIAR captura de secuencia
+        # === SOSPECHOSO (0.20 <= prob < 0.35) → Guardar por prudencia ===
+        if prob < CONFIG["umbral_probabilidad"]:
+            log(f"[{ts_short}] SOSPECHOSO: {prob:.3f} | dB: {db_cur:+.1f}")
+            # Guardar SOSP con límite (max 20 por sesión)
+            sosp_count = len(list(DIR_SOS.glob("SOSP_*.wav")))
+            if sosp_count < 20:
+                nombre_sosp = f"SOSP_{ts_short}_ML{prob:.3f}_dB{db_cur:+.1f}"
+                sosp_path = DIR_SOS / f"{nombre_sosp}.wav"
+                shutil.copy(str(cur_chunk), str(sosp_path))
+                log(f"   → Guardado (SOSP #{sosp_count+1}/20)")
+            else:
+                log(f"   → SKIP (límite 20 SOSP alcanzado)")
+            if prev_chunk and Path(prev_chunk).exists():
+                Path(prev_chunk).unlink(missing_ok=True)
+            prev_chunk = cur_chunk
+            continue
+
+        # === SILBATO CONFIRMADO (prob >= 0.35) → INICIAR captura de secuencia ===
         log(f"[{ts_short}] SILBATO DETECTADO - Iniciando captura de secuencia...")
         capturando_secuencia = True
         chunks_sin_actividad = 0
