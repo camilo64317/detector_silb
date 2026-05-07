@@ -561,18 +561,11 @@ def main():
             prev_chunk = cur_chunk
             continue
 
-        # SOSPECHOSO (0.12 <= prob < 0.25) - guardar pero no iniciar secuencia
-        if prob < UMBRAL_SOSPECHOSO:
-            log(f"[{ts_short}] SOSPECHOSO_LEVE: {prob:.3f}")
-            if prev_chunk and Path(prev_chunk).exists():
-                Path(prev_chunk).unlink(missing_ok=True)
-            prev_chunk = cur_chunk
-            continue
-
-        # SOSPECHOSO FUERTE (0.25 <= prob < 0.35) - guardar en buffer
+        # 0.12 <= prob < 0.35 → Solo agregar al buffer para contexto
+        # NO guardar como SOSP (evitar miles de archivos inútiles)
         if prob < CONFIG["umbral_probabilidad"]:
-            log(f"[{ts_short}] SOSPECHOSO: {prob:.3f}")
-            # Agregar al buffer
+            log(f"[{ts_short}] PRE-SILBATO: {prob:.3f} | dB: {db_cur:+.1f}")
+            # Agregar al buffer (se usará si viene un silbato después)
             chunk_buffer.append((cur_chunk, prob, db_cur, ts_short))
             if len(chunk_buffer) > BUFFER_SIZE:
                 old = chunk_buffer.pop(0)
