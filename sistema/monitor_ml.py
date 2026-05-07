@@ -50,7 +50,9 @@ ML_MODEL_PATH = BASE / "sistema" / "detector_ml" / "modelo_v7_0_ponderado.pkl"
 # - Descartado: < 0.12 (solo ruido absoluto)
 # - Sospechoso: 0.12 - 0.35 (guardar para revisión)
 # - Silbato: >= 0.35 (alerta + firma digital)
-CONFIG = {"umbral_probabilidad": 0.35, "chunk_segundos": 1.0, "framerate": 44100}
+CONFIG = {"umbral_probabilidad": 0.35, "umbral_sospechoso": 0.25,
+          "chunk_segundos": 1.0, "framerate": 44100,
+          "buffer_chunks": 10, "post_silbato_chunks": 5}
 RUNNING = True
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 ML_MODEL = ML_SCALER = ML_CLF = SIG_POS = SIG_NEG = None
@@ -374,42 +376,184 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.0 AGRESIVA | Umbrales: 0.12 (descarte), 0.35 (sospechoso)")
+    log("v7.1 SECUENCIAS | Umbrales: 0.12 (descarte), 0.25 (sospechoso), 0.35 (silbato)")
+    log("Buffer: 10 chunks pre + 5 post silbato | Concatena secuencias")
     log("Features: 365 dim | Perturbadores ponderados 2x")
     log("Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
-    
+
     init_ml_model()
     cfg = dict(ENV_CACHE)
     log(f"Listo. Eventos previos: {CADENA['contador']}")
     log("Monitoreando... Ctrl+C para detener.")
-    
+
+    # Buffer circular para secuencias de silbatos
+    chunk_buffer = []  # Lista de (wav_path, prob, db_rms)
+    BUFFER_SIZE = CONFIG.get("buffer_chunks", 10)
+    POST_SILBATO = CONFIG.get("post_silbato_chunks", 5)
+    UMBRAL_SOSPECHOSO = CONFIG.get("umbral_sospechoso", 0.25)
+
+    capturando_secuencia = False
+    secuencia_chunks = []
+    chunks_sin_actividad = 0
     prev_chunk = None
-    
+
     while RUNNING:
         if not en_horario_activo():
             log("Fuera de horario (19:00-06:00). Esperando...")
             time.sleep(60)
             continue
-        
+
         ts_short = datetime.now(ZoneInfo(TZ_NAME)).strftime("%H%M%S")
         cur_chunk = TMP / f"chk_{ts_short}.wav"
-        
+
         if not grabar_chunk(cur_chunk, CONFIG["chunk_segundos"]):
             time.sleep(0.5)
             continue
-        
+
         prediction = predict_ml(cur_chunk)
         if "error" in prediction:
             log(f"[{ts_short}] ERROR: {prediction['error']}")
+            if prev_chunk and Path(prev_chunk).exists():
+                Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
             continue
-        
+
         prob = prediction["prob_silbato"]
         conf = prediction["confidence"]
-        log(f"[{ts_short}] ML -> Prob: {prob:.3f} (conf: {conf:.3f})")
-        
-        # Umbral AGRESIVO v7.0 - Descartar solo ruido absoluto
+        db_cur = calcular_db_rms(cur_chunk)
+        log(f"[{ts_short}] ML -> Prob: {prob:.3f} | dB: {db_cur:+.1f}")
+
+        # === MODO CAPTURA DE SECUENCIA ===
+        if capturando_secuencia:
+            # Agregar chunk a la secuencia
+            secuencia_chunks.append((cur_chunk, prob, db_cur, ts_short))
+
+            # Verificar si la secuencia terminó
+            if prob < 0.20:
+                chunks_sin_actividad += 1
+                if chunks_sin_actividad >= POST_SILBATO:
+                    # FIN de secuencia - procesar
+                    capturando_secuencia = False
+                    log(f"[{ts_short}] FIN SECUENCIA | {len(secuencia_chunks)} chunks")
+
+                    # Encontrar chunk MÁS FUERTE (máximo dB)
+                    mas_fuerte = max(secuencia_chunks, key=lambda x: x[2])
+                    db_max = mas_fuerte[2]
+                    prob_max = mas_fuerte[1]
+                    ts_fuerte = mas_fuerte[3]
+
+                    # Concatenar TODOS los chunks de la secuencia
+                    evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
+                    lista_wavs = [c[0] for c in secuencia_chunks]
+
+                    if concatenar_wavs(lista_wavs, evidencia):
+                        # Guardar como EVT
+                        CADENA["contador"] += 1
+                        num = CADENA["contador"]
+                        hash_anterior = CADENA.get("ultimo_hash", "0"*64)
+                        delta = round(db_max - secuencia_chunks[0][2], 2)
+                        nombre = f"EVT{num:04d}_{ts_fuerte}_ML{prob_max:.3f}_dB{db_max:+.1f}_SEQ{len(secuencia_chunks)}ch"
+                        final_wav = DIR_AUD / f"{nombre}.wav"
+                        shutil.move(str(evidencia), str(final_wav))
+
+                        # Espectrograma
+                        png_path = DIR_AUD / f"{nombre}.png"
+                        generar_espectrograma(final_wav, png_path, f"SILBATO #{num:04d} | SEC{len(secuencia_chunks)}ch | MAX:{db_max:+.1f}dB")
+
+                        # Hashes
+                        hash_cont = sha256_file(final_wav)
+                        hash_cadena = hashlib.sha256((hash_anterior + hash_cont).encode()).hexdigest()
+                        CADENA["ultimo_hash"] = hash_cadena
+
+                        # Intensidad del archivo completo
+                        intensidad = calcular_intensidad_maxima(final_wav)
+
+                        # Metadata
+                        meta = {
+                            "sistema": "MONITOR_FORENSE_v7.1_SECUENCIA",
+                            "version": VERSION,
+                            "hostname": socket.gethostname(),
+                            "timestamp": datetime.now(ZoneInfo(TZ_NAME)).strftime("%Y-%m-%dT%H:%M:%S%z"),
+                            "ml_prediction": {"prob_silbato": prob_max, "confidence": 1.0 - (1.0 - prob_max)**2},
+                            "db_previo": secuencia_chunks[0][2],
+                            "db_trigger": db_max,
+                            "db_posterior": secuencia_chunks[-1][2],
+                            "delta_db": delta,
+                            "intensidad": intensidad,
+                            "secuencia": {
+                                "chunks_totales": len(secuencia_chunks),
+                                "chunk_fuerte_ts": ts_fuerte,
+                                "db_max": db_max,
+                                "prob_max": prob_max
+                            },
+                            "cadena": {
+                                "numero": num,
+                                "hash_contenido": hash_cont,
+                                "hash_cadena": hash_cadena,
+                                "hash_anterior": hash_anterior,
+                                "primera_ejecucion": CADENA["primera_ejecucion"]
+                            },
+                            "archivos": {
+                                "audio": f"{nombre}.wav",
+                                "espectrograma": f"{nombre}.png",
+                                "metadata": f"{nombre}.json"
+                            }
+                        }
+
+                        # Guardar metadata
+                        json_path = DIR_AUD / f"{nombre}.json"
+                        generar_metadata_completa(final_wav, meta)
+
+                        # Firmar
+                        hash_sig_wav, sig_wav = firmar_archivo(final_wav)
+                        hash_sig_json, sig_json = firmar_archivo(json_path)
+
+                        # Inventario
+                        inventario_data = {
+                            'numero_registro': num,
+                            'fecha_hora': meta['timestamp'],
+                            'archivo_audio': f"{nombre}.wav",
+                            'hash_audio': hash_cont,
+                            'archivo_json': f"{nombre}.json",
+                            'hash_json': sha256_file(json_path),
+                            'archivo_png': f"{nombre}.png",
+                            'hash_png': sha256_file(png_path) if png_path.exists() else 'N/A',
+                            'firma_audio': hash_sig_wav if hash_sig_wav else 'N/A',
+                            'firma_json': hash_sig_json if hash_sig_json else 'N/A',
+                            'probabilidad_ml': round(prob_max, 6),
+                            'db_rms': db_max,
+                            'hash_cadena': hash_cadena,
+                            'hash_anterior': hash_anterior,
+                            'es_perturbador': intensidad.get('es_perturbador', False),
+                            'secuencia_chunks': len(secuencia_chunks)
+                        }
+                        actualizar_inventario_maestro(inventario_data)
+
+                        # Email con TODOS los archivos
+                        archivos_envio = [final_wav, png_path, json_path]
+                        if sig_wav and Path(sig_wav).exists():
+                            archivos_envio.append(sig_wav)
+                        if sig_json and Path(sig_json).exists():
+                            archivos_envio.append(sig_json)
+
+                        enviar_email(cfg, archivos_envio, meta)
+                        log(f"[INFO] Email enviado - EVT #{num:04d} | SEC: {len(secuencia_chunks)} chunks | MAX: {db_max:+.1f} dB")
+
+                    # Limpiar buffer
+                    secuencia_chunks = []
+                    chunks_sin_actividad = 0
+            else:
+                chunks_sin_actividad = 0  # Resetear contador
+
+            if prev_chunk and Path(prev_chunk).exists():
+                Path(prev_chunk).unlink(missing_ok=True)
+            prev_chunk = cur_chunk
+            continue
+
+        # === MODO NORMAL (no capturando secuencia) ===
+
+        # Umbral - Descartar solo ruido absoluto
         if prob < 0.12:
             log(f"[{ts_short}] DESCARTADO")
             if prev_chunk and Path(prev_chunk).exists():
@@ -417,129 +561,43 @@ def main():
             prev_chunk = cur_chunk
             continue
 
-        if prob < CONFIG["umbral_probabilidad"]:
-            log(f"[{ts_short}] SOSPECHOSO: {prob:.3f}")
-            post = TMP / f"sosp_post_{ts_short}.wav"
-            grabar_chunk(post, CONFIG["chunk_segundos"])
-            db_prev = calcular_db_rms(prev_chunk) if prev_chunk else -100.0
-            db_cur = calcular_db_rms(cur_chunk)
-            delta = round(db_cur - db_prev, 2)
-            evidencia = TMP / f"sosp_ev_{ts_short}.wav"
-            if concatenar_wavs([prev_chunk, cur_chunk, post], evidencia):
-                nombre = f"SOSP_{ts_short}_ML{prob:.3f}_dB{delta:+.1f}"
-                final_wav = DIR_SOS / f"{nombre}.wav"
-                shutil.move(str(evidencia), str(final_wav))
-                generar_espectrograma(final_wav, DIR_SOS / f"{nombre}.png", f"SOSPECHOSO {prob:.1%}")
+        # SOSPECHOSO (0.12 <= prob < 0.25) - guardar pero no iniciar secuencia
+        if prob < UMBRAL_SOSPECHOSO:
+            log(f"[{ts_short}] SOSPECHOSO_LEVE: {prob:.3f}")
             if prev_chunk and Path(prev_chunk).exists():
                 Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
             continue
-        
-        # SILBATO CONFIRMADO - Procesamiento forense completo
-        log(f"[{ts_short}] SILBATO: {prob:.3f}")
-        post = TMP / f"post_{ts_short}.wav"
-        grabar_chunk(post, CONFIG["chunk_segundos"])
 
-        db_prev = calcular_db_rms(prev_chunk) if prev_chunk else -100.0
-        db_cur = calcular_db_rms(cur_chunk)
-        db_post = calcular_db_rms(post)
-        delta = round(db_cur - db_prev, 2)
+        # SOSPECHOSO FUERTE (0.25 <= prob < 0.35) - guardar en buffer
+        if prob < CONFIG["umbral_probabilidad"]:
+            log(f"[{ts_short}] SOSPECHOSO: {prob:.3f}")
+            # Agregar al buffer
+            chunk_buffer.append((cur_chunk, prob, db_cur, ts_short))
+            if len(chunk_buffer) > BUFFER_SIZE:
+                old = chunk_buffer.pop(0)
+                if old[0] and Path(old[0]).exists():
+                    Path(old[0]).unlink(missing_ok=True)
 
-        evidencia = TMP / f"ev_{ts_short}.wav"
-        if not concatenar_wavs([prev_chunk, cur_chunk, post], evidencia):
+            if prev_chunk and Path(prev_chunk).exists():
+                Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
             continue
 
-        CADENA["contador"] += 1
-        num = CADENA["contador"]
-        hash_anterior = CADENA.get("ultimo_hash", "0"*64)
-        nombre = f"EVT{num:04d}_{ts_short}_ML{prob:.3f}_dB{delta:+.1f}"
-        final_wav = DIR_AUD / f"{nombre}.wav"
-        shutil.move(str(evidencia), str(final_wav))
+        # SILBATO CONFIRMADO (prob >= 0.35) - INICIAR captura de secuencia
+        log(f"[{ts_short}] SILBATO DETECTADO - Iniciando captura de secuencia...")
+        capturando_secuencia = True
+        chunks_sin_actividad = 0
 
-        # Generar espectrograma forense
-        png_path = DIR_AUD / f"{nombre}.png"
-        generar_espectrograma(final_wav, png_path, f"SILBATO #{num:04d} - Registro Forense")
+        # Incluir chunks del buffer (contexto ANTES del silbato)
+        secuencia_chunks = list(chunk_buffer)
+        # Agregar chunk actual
+        secuencia_chunks.append((cur_chunk, prob, db_cur, ts_short))
 
-        # Calcular hashes criptográficos
-        hash_cont = sha256_file(final_wav)
-        hash_cadena = hashlib.sha256((hash_anterior + hash_cont).encode()).hexdigest()
-        CADENA["ultimo_hash"] = hash_cadena
-
-        # Calcular intensidad acústica
-        intensidad = calcular_intensidad_maxima(final_wav)
-
-        # Metadata forense completa
-        meta = {
-            "sistema": "MONITOR_FORENSE_v6.4",
-            "version": VERSION,
-            "hostname": socket.gethostname(),
-            "timestamp": datetime.now(ZoneInfo(TZ_NAME)).strftime("%Y-%m-%dT%H:%M:%S%z"),  # ISO 8601 con offset -0500
-            "ml_prediction": prediction,
-            "db_previo": db_prev,
-            "db_trigger": db_cur,
-            "db_posterior": db_post,
-            "delta_db": delta,
-            "intensidad": intensidad,
-            "cadena": {
-                "numero": num,
-                "hash_contenido": hash_cont,
-                "hash_cadena": hash_cadena,
-                "hash_anterior": hash_anterior,
-                "primera_ejecucion": CADENA["primera_ejecucion"]
-            },
-            "archivos": {
-                "audio": f"{nombre}.wav",
-                "espectrograma": f"{nombre}.png",
-                "metadata": f"{nombre}.json"
-            }
-        }
-
-        # Guardar metadata JSON forense
-        json_path = DIR_AUD / f"{nombre}.json"
-        generar_metadata_completa(final_wav, meta)
-
-        # Firmar digitalmente archivos (GPG)
-        hash_sig_wav, sig_wav = firmar_archivo(final_wav)
-        hash_sig_json, sig_json = firmar_archivo(json_path)
-
-        # Actualizar inventario maestro forense
-        inventario_data = {
-            'numero_registro': num,
-            'fecha_hora': meta['timestamp'],
-            'archivo_audio': f"{nombre}.wav",
-            'hash_audio': hash_cont,
-            'archivo_json': f"{nombre}.json",
-            'hash_json': sha256_file(json_path),
-            'archivo_png': f"{nombre}.png",
-            'hash_png': sha256_file(png_path) if png_path.exists() else 'N/A',
-            'firma_audio': hash_sig_wav if hash_sig_wav else 'N/A',
-            'firma_json': hash_sig_json if hash_sig_json else 'N/A',
-            'probabilidad_ml': round(prob, 6),
-            'db_rms': intensidad.get('db_rms', -100),
-            'hash_cadena': hash_cadena,
-            'hash_anterior': hash_anterior,
-            'es_perturbador': intensidad.get('es_perturbador', False)
-        }
-        actualizar_inventario_maestro(inventario_data)
-
-        # Preparar lista de archivos para email/inventario
-        archivos_envio = [final_wav, png_path, json_path]
-        if sig_wav and Path(sig_wav).exists():
-            archivos_envio.append(sig_wav)
-        if sig_json and Path(sig_json).exists():
-            archivos_envio.append(sig_json)
-
-        # Enviar email de TODO EVT confirmado (modelo v7.0 especializado en perturbadores)
-        # El umbral de probabilidad 0.35 ya filtra solo los silbatos reales
-        enviar_email(cfg, archivos_envio, meta)
-        log(f"[INFO] Email forense enviado - EVT #{num:04d} | ML: {prob:.3f} | dB: {intensidad.get('db_rms', -100):+.1f}")
-        
         if prev_chunk and Path(prev_chunk).exists():
             Path(prev_chunk).unlink(missing_ok=True)
-        prev_chunk = post
-    
-    log("Sistema detenido.")
+        prev_chunk = cur_chunk
+        continue
 
 def handle_signal(s, f):
     global RUNNING
