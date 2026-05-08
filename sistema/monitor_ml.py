@@ -59,7 +59,55 @@ CONFIG = {"umbral_probabilidad": 0.35, "umbral_sospechoso": 0.20,
           "chunk_segundos": 1.0, "framerate": 44100,
           "buffer_chunks": 4, "post_silbato_chunks": 3}
 RUNNING = True
+CADENA_STATE_FILE = DIR_SYS / ".cadena_custodia.json"
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
+
+def cargar_cadena_custodia():
+    """Carga estado de cadena de custodia desde disco o inventario"""
+    global CADENA
+    if CADENA_STATE_FILE.exists():
+        try:
+            with open(CADENA_STATE_FILE, 'r') as f:
+                CADENA = json.load(f)
+            log(f"[CADENA] Estado cargado desde disco: {CADENA['contador']} eventos")
+            return
+        except Exception as e:
+            log(f"[ADVERTENCIA] No se pudo cargar cadena desde disco: {e}")
+
+    # Si no hay archivo, leer del inventario maestro
+    if INVENTARIO.exists():
+        try:
+            with open(INVENTARIO, 'r') as f:
+                reader = csv.DictReader(f)
+                rows = list(reader)
+                if rows:
+                    # Encontrar el máximo numero_registro y su hash_cadena
+                    max_num = 0
+                    max_hash = "0"*64
+                    for row in rows:
+                        try:
+                            num = int(row.get('numero_registro', 0))
+                            if num > max_num:
+                                max_num = num
+                                max_hash = row.get('hash_cadena', "0"*64)
+                        except:
+                            pass
+                    CADENA["ultimo_hash"] = max_hash
+                    CADENA["contador"] = max_num
+                    log(f"[CADENA] Estado restaurado desde inventario: {CADENA['contador']} eventos, hash={CADENA['ultimo_hash'][:16]}...")
+                    return
+        except Exception as e:
+            log(f"[ADVERTENCIA] No se pudo leer inventario: {e}")
+
+    log("[CADENA] Iniciando desde cero (sin estado previo)")
+
+def guardar_cadena_custodia():
+    """Guarda estado de cadena de custodia en disco"""
+    try:
+        with open(CADENA_STATE_FILE, 'w') as f:
+            json.dump(CADENA, f, indent=2)
+    except Exception as e:
+        log(f"[ERROR] No se pudo guardar cadena: {e}")
 ML_MODEL = ML_SCALER = ML_CLF = SIG_POS = SIG_NEG = None
 
 def ensure_dirs():
@@ -469,6 +517,7 @@ def main():
     log("=" * 70)
 
     init_ml_model()
+    cargar_cadena_custodia()  # CRITICO: Restaurar cadena de custodia
     cfg = dict(ENV_CACHE)
     log(f"Listo. Eventos previos: {CADENA['contador']}")
     log("Monitoreando... Ctrl+C para detener.")
@@ -569,6 +618,7 @@ def main():
                         hash_cont = sha256_file(final_wav)
                         hash_cadena = hashlib.sha256((hash_anterior + hash_cont).encode()).hexdigest()
                         CADENA["ultimo_hash"] = hash_cadena
+                        guardar_cadena_custodia()  # CRITICO: Persistir immediately después de actualizar cadena
 
                         # Intensidad del archivo completo
                         intensidad = calcular_intensidad_maxima(final_wav)
