@@ -24,7 +24,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.5_PITOS_COLORES_GRAFICA_88POS_765NEG_F1_7349"
+VERSION = "7.6_FIX_DB_MAX_PITOS_REALS_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
@@ -461,7 +461,7 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.5 COLORES EN GRÁFICA | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
+    log("v7.6 FIX: db_max calculado solo sobre pitos reales (prob>=0.20)")
     log("Ventana: 4 chunks pre + 3 post (~7s único, ~12s ráfaga)")
     log("Email: Tabla con TODOS los pitos | Gráfica: Marcadores por intensidad")
     log("FIX: Buffer preserva chunks | SOSP: max 20 | Features: 365 dim")
@@ -523,16 +523,28 @@ def main():
                     capturando_secuencia = False
                     log(f"[{ts_short}] FIN SECUENCIA | {len(secuencia_chunks)} chunks")
 
-                    # Encontrar chunk MÁS FUERTE (máximo dB)
-                    mas_fuerte = max(secuencia_chunks, key=lambda x: x[2])
-                    db_max = mas_fuerte[2]
-                    prob_max = mas_fuerte[1]
-                    ts_fuerte = mas_fuerte[3]
+                    # === DEBUG: Ver contenido exacto de secuencia_chunks ===
+                    for i, c in enumerate(secuencia_chunks):
+                        log(f"[DEBUG] Chunk #{i}: ts={c[3]}, prob={c[1]:.3f}, dB={c[2]:+.1f}")
 
                     # === EXTRAER TODOS LOS PITOS DE LA SECUENCIA ===
                     # Un "pito" es un chunk con prob >= 0.20
-                    pitos = [(c[1], c[2], c[3]) for c in secuencia_chunks if c[1] >= 0.20]
-                    pitos.sort(key=lambda x: x[1], reverse=True)  # Ordenar por probabilidad
+                    pitos = [(c[1], c[2], c[3], c[0]) for c in secuencia_chunks if c[1] >= 0.20]
+
+                    if not pitos:
+                        log("[ADVERTENCIA] No hay pitos reales (prob>=0.20) en la secuencia")
+                        # Fallback: usar todo el secuencia_chunks
+                        pitos = [(c[1], c[2], c[3], c[0]) for c in secuencia_chunks]
+
+                    # Encontrar el pito MÁS FUERTE (máximo dB entre los pitos reales)
+                    mas_fuerte = max(pitos, key=lambda x: x[1])  # x[1] = dB
+                    db_max = mas_fuerte[1]
+                    prob_max = mas_fuerte[0]
+                    ts_fuerte = mas_fuerte[2]
+                    log(f"[DEBUG] mas_fuerte: ts={ts_fuerte}, prob={prob_max:.3f}, dB={db_max:+.1f} (de {len(pitos)} pitos)")
+
+                    # Ordenar pitos por probabilidad para el reporte
+                    pitos.sort(key=lambda x: x[0], reverse=True)  # Ordenar por probabilidad
 
                     # Concatenar TODOS los chunks de la secuencia
                     evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
@@ -686,13 +698,17 @@ def main():
 
         # === SILBATO CONFIRMADO (prob >= 0.35) → INICIAR captura de secuencia ===
         log(f"[{ts_short}] SILBATO DETECTADO - Iniciando captura de secuencia...")
+        log(f"[{ts_short}] Buffer actual: {len(chunk_buffer)} chunks | dB: {db_cur:+.1f}")
         capturando_secuencia = True
         chunks_sin_actividad = 0
 
         # Incluir chunks del buffer (contexto ANTES del silbato)
         secuencia_chunks = list(chunk_buffer)
+        for i, c in enumerate(secuencia_chunks):
+            log(f"[BUFFER] #{i}: ts={c[3]}, prob={c[1]:.3f}, dB={c[2]:+.1f}")
         # Agregar chunk actual
         secuencia_chunks.append((cur_chunk, prob, db_cur, ts_short))
+        log(f"[ACTUAL] ts={ts_short}, prob={prob:.3f}, dB={db_cur:+.1f}")
 
         cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
         prev_chunk = cur_chunk
