@@ -53,7 +53,7 @@ def actualizar_inventario_maestro(evento_data):
         'numero_registro', 'fecha_hora', 'archivo_audio', 'hash_audio',
         'archivo_json', 'hash_json', 'archivo_png', 'hash_png',
         'firma_audio', 'firma_json', 'probabilidad_ml', 'db_rms',
-        'hash_cadena', 'hash_anterior', 'es_perturbador'
+        'hash_cadena', 'hash_anterior', 'es_perturbador', 'secuencia_chunks'
     ]
     
     # Crear si no existe
