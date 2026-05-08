@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v7.2.3 - Sistema de Monitoreo Acústico Judicial
+MONITOR FORENSE v7.4 - Sistema de Monitoreo Acústico Judicial
 F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
 Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
 Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
-Captura: Secuencias completas, reporta chunk más fuerte
-FIX CRÍTICO: Los chunks del buffer YA NO se eliminan antes de concatenar
+Ventana: 4 chunks pre + 3 post (~7s silbato único, ~12s ráfaga)
+Email: Reporta TODOS los pitos de la secuencia (tabla individual)
+FIX: Los chunks del buffer NO se eliminan antes de concatenar
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct
@@ -22,7 +23,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.2.3_FIX_CHUNKS_BUFFER_88POS_765NEG_F1_7349"
+VERSION = "7.4_PITOS_MULTIPLES_EMAIL_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
@@ -48,14 +49,14 @@ DIR_SOS = DIR_EVID / "sospechosos"
 LOG_FILE = LOGS / "maestro_ml.log"
 ML_MODEL_PATH = BASE / "sistema" / "detector_ml" / "modelo_v7_0_ponderado.pkl"
 
-# Umbrales v7.2 - Captura secuencial + SOSP por prudencia
+# Umbrales v7.3 - Ventana concisa (evita archivos largos aburridos)
 # - Descartado: < 0.12 (solo ruido absoluto)
 # - Pre-silbato: 0.12 - 0.20 (solo buffer, no guarda)
 # - Sospechoso: 0.20 - 0.35 (guarda, max 20 por sesión)
 # - Silbato: >= 0.35 (alerta + firma digital + secuencia completa)
 CONFIG = {"umbral_probabilidad": 0.35, "umbral_sospechoso": 0.20,
           "chunk_segundos": 1.0, "framerate": 44100,
-          "buffer_chunks": 10, "post_silbato_chunks": 5}
+          "buffer_chunks": 4, "post_silbato_chunks": 3}
 RUNNING = True
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 ML_MODEL = ML_SCALER = ML_CLF = SIG_POS = SIG_NEG = None
@@ -323,7 +324,20 @@ Variación: {meta.get('delta_db', 0):+.1f} dB vs ambiente
 Nivel: {intensidad.get('nivel', 'N/A')}
 Peak: {intensidad.get('peak_amp', 0):.4f} ({intensidad.get('db_peak', -100):+.1f} dB)
 
-TRAZABILIDAD CRIPTOGRÁFICA
+"""
+        # Agregar tabla de pitos si hay múltiples
+        secuencia_info = meta.get('secuencia', {})
+        pitos = secuencia_info.get('pitos_detectados', 0)
+        if pitos > 1:
+            body += f"""DETONACIONES EN SECUENCIA ({pitos} pitos detectados):
+─────────────────────────────────────
+"""
+            pitos_detalle = secuencia_info.get('pitos_detalle', [])
+            for i, p in enumerate(pitos_detalle, 1):
+                body += f"  {i}. {p['ts']} | Prob: {p['prob']:.1%} | dB: {p['db']:+.1f}\n"
+            body += "\n"
+
+        body += f"""TRAZABILIDAD CRIPTOGRÁFICA
 ──────────────────────────
 Hash SHA-256 (completo):
 {cadena.get('hash_contenido', 'N/A')}
@@ -396,9 +410,10 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.2.3 FIX CHUNKS | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
-    log("FIX: Buffer no elimina chunks antes de concatenar")
-    log("Buffer: 10 chunks pre + 5 post | SOSP: max 20 | Features: 365 dim")
+    log("v7.4 EMAIL MULTIPITO | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
+    log("Ventana: 4 chunks pre + 3 post (~7s único, ~12s ráfaga)")
+    log("Email: Tabla con TODOS los pitos de la secuencia")
+    log("FIX: Buffer preserva chunks | SOSP: max 20 | Features: 365 dim")
     log("Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
 
@@ -463,6 +478,11 @@ def main():
                     prob_max = mas_fuerte[1]
                     ts_fuerte = mas_fuerte[3]
 
+                    # === EXTRAER TODOS LOS PITOS DE LA SECUENCIA ===
+                    # Un "pito" es un chunk con prob >= 0.20
+                    pitos = [(c[1], c[2], c[3]) for c in secuencia_chunks if c[1] >= 0.20]
+                    pitos.sort(key=lambda x: x[1], reverse=True)  # Ordenar por probabilidad
+
                     # Concatenar TODOS los chunks de la secuencia
                     evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
                     lista_wavs = [c[0] for c in secuencia_chunks]
@@ -473,13 +493,13 @@ def main():
                         num = CADENA["contador"]
                         hash_anterior = CADENA.get("ultimo_hash", "0"*64)
                         delta = round(db_max - secuencia_chunks[0][2], 2)
-                        nombre = f"EVT{num:04d}_{ts_fuerte}_ML{prob_max:.3f}_dB{db_max:+.1f}_SEQ{len(secuencia_chunks)}ch"
+                        nombre = f"EVT{num:04d}_{ts_fuerte}_ML{prob_max:.3f}_dB{db_max:+.1f}_SEQ{len(secuencia_chunks)}ch_PITOS{len(pitos)}"
                         final_wav = DIR_AUD / f"{nombre}.wav"
                         shutil.move(str(evidencia), str(final_wav))
 
-                        # Espectrograma
+                        # Espectrograma con conteo de pitos
                         png_path = DIR_AUD / f"{nombre}.png"
-                        generar_espectrograma(final_wav, png_path, f"SILBATO #{num:04d} | SEC{len(secuencia_chunks)}ch | MAX:{db_max:+.1f}dB")
+                        generar_espectrograma(final_wav, png_path, f"SILBATO #{num:04d} | SEC{len(secuencia_chunks)}ch | {len(pitos)} PITOS | MAX:{db_max:+.1f}dB")
 
                         # Hashes
                         hash_cont = sha256_file(final_wav)
@@ -505,7 +525,9 @@ def main():
                                 "chunks_totales": len(secuencia_chunks),
                                 "chunk_fuerte_ts": ts_fuerte,
                                 "db_max": db_max,
-                                "prob_max": prob_max
+                                "prob_max": prob_max,
+                                "pitos_detectados": len(pitos),
+                                "pitos_detalle": [{"prob": p[0], "db": p[1], "ts": p[2]} for p in pitos]
                             },
                             "cadena": {
                                 "numero": num,
@@ -558,7 +580,7 @@ def main():
                             archivos_envio.append(sig_json)
 
                         enviar_email(cfg, archivos_envio, meta)
-                        log(f"[INFO] Email enviado - EVT #{num:04d} | SEC: {len(secuencia_chunks)} chunks | MAX: {db_max:+.1f} dB")
+                        log(f"[INFO] Email enviado - EVT #{num:04d} | {len(secuencia_chunks)} chunks | {len(pitos)} PITOS | MAX: {db_max:+.1f} dB")
 
                     # Limpiar chunks de la secuencia (ya fueron guardados/copiados)
                     for chunk_data in secuencia_chunks:
