@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v7.4 - Sistema de Monitoreo Acústico Judicial
+MONITOR FORENSE v7.5 - Sistema de Monitoreo Acústico Judicial
 F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
 Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
 Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
 Ventana: 4 chunks pre + 3 post (~7s silbato único, ~12s ráfaga)
-Email: Reporta TODOS los pitos de la secuencia (tabla individual)
+Email: Tabla con TODOS los pitos de la secuencia
+Gráfica: Marcadores de colores por intensidad (rojo=forte, verde=leve)
 FIX: Los chunks del buffer NO se eliminan antes de concatenar
 """
 
@@ -23,7 +24,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.4_PITOS_MULTIPLES_EMAIL_88POS_765NEG_F1_7349"
+VERSION = "7.5_PITOS_COLORES_GRAFICA_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
@@ -204,8 +205,10 @@ def concatenar_wavs(wavs, output):
     except:
         return False
 
-def generar_espectrograma(wav_path, output_path, titulo, es_forense=True):
-    """Genera espectrograma forense de alta calidad"""
+def generar_espectrograma(wav_path, output_path, titulo, es_forense=True, pitos_info=None):
+    """Genera espectrograma forense de alta calidad
+    pitos_info: lista de dicts con {'ts': timestamp, 'prob': probabilidad, 'db': dB}
+    """
     try:
         import matplotlib
         matplotlib.use('Agg')
@@ -250,6 +253,54 @@ def generar_espectrograma(wav_path, output_path, titulo, es_forense=True):
             ax.axhline(y=freq, color='cyan', linestyle='--', alpha=0.3, linewidth=0.8)
             ax.text(len(samples)/sr + 0.05, freq, f'{freq} Hz',
                    color='cyan', fontsize=8, va='center', alpha=0.7)
+
+        # === MARCAR PITOS DETECTADOS (si hay información) ===
+        if pitos_info and len(pitos_info) > 0:
+            duration = len(samples) / sr
+            # Ordenar por timestamp para conseguir posición temporal
+            pitos_sorted = sorted(pitos_info, key=lambda x: x.get('ts', '0'))
+            for i, pito in enumerate(pitos_sorted):
+                ts = pito.get('ts', '')
+                # Estimar posición en segundos (aproximado desde el timestamp HHMMSS)
+                # El chunk es de 1 segundo, así que usamos el último dígito como offset
+                try:
+                    seg_offset = int(ts[-2:]) % 60  # Segundos del timestamp
+                    # Posición relativa dentro del audio
+                    time_pos = seg_offset % 10  # Aproximado a los últimos 10s
+                    if time_pos > duration:
+                        time_pos = duration / 2  # Fallback al centro
+                except:
+                    time_pos = (i + 1) * duration / (len(pitos_info) + 1)
+
+                # Color según intensidad (rojo = más fuerte)
+                prob = pito.get('prob', 0)
+                if prob >= 0.50:
+                    marker_color = '#FF0000'  # Rojo intenso - muy fuerte
+                    line_width = 2.5
+                elif prob >= 0.35:
+                    marker_color = '#FF6600'  # Naranja - fuerte
+                    line_width = 2.0
+                elif prob >= 0.25:
+                    marker_color = '#FFCC00'  # Amarillo - moderado
+                    line_width = 1.5
+                else:
+                    marker_color = '#00FF00'  # Verde - leve
+                    line_width = 1.0
+
+                # Línea vertical en la posición del pito
+                ax.axvline(x=time_pos, color=marker_color, linestyle='-',
+                          linewidth=line_width, alpha=0.8,
+                          label=f'Pito {i+1}: {prob:.0%}' if i==0 else '')
+
+                # Texto con probabilidad
+                ax.text(time_pos, 8200, f'{prob:.0%}',
+                       color=marker_color, fontsize=9,
+                       ha='center', fontweight='bold')
+
+            # Leyenda si hay múltiples pitos
+            if len(pitos_info) > 1:
+                ax.legend(loc='upper right', fontsize=8, facecolor='black',
+                         edgecolor='cyan', labelcolor='white')
 
         # Barra de color
         cbar = plt.colorbar(im, ax=ax, pad=0.02)
@@ -410,9 +461,9 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.4 EMAIL MULTIPITO | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
+    log("v7.5 COLORES EN GRÁFICA | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
     log("Ventana: 4 chunks pre + 3 post (~7s único, ~12s ráfaga)")
-    log("Email: Tabla con TODOS los pitos de la secuencia")
+    log("Email: Tabla con TODOS los pitos | Gráfica: Marcadores por intensidad")
     log("FIX: Buffer preserva chunks | SOSP: max 20 | Features: 365 dim")
     log("Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
@@ -497,9 +548,10 @@ def main():
                         final_wav = DIR_AUD / f"{nombre}.wav"
                         shutil.move(str(evidencia), str(final_wav))
 
-                        # Espectrograma con conteo de pitos
+                        # Espectrograma con marcadores de pitos
                         png_path = DIR_AUD / f"{nombre}.png"
-                        generar_espectrograma(final_wav, png_path, f"SILBATO #{num:04d} | SEC{len(secuencia_chunks)}ch | {len(pitos)} PITOS | MAX:{db_max:+.1f}dB")
+                        pitos_info = [{"ts": p[2], "prob": p[0], "db": p[1]} for p in pitos]
+                        generar_espectrograma(final_wav, png_path, f"SILBATO #{num:04d} | SEC{len(secuencia_chunks)}ch | {len(pitos)} PITOS | MAX:{db_max:+.1f}dB", pitos_info=pitos_info)
 
                         # Hashes
                         hash_cont = sha256_file(final_wav)
