@@ -24,8 +24,10 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.6_FIX_DB_MAX_PITOS_REALS_88POS_765NEG_F1_7349"
+VERSION = "7.7_PERSISTENCIA_CADENA_DB_MAX_REALS_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
+EVIDENCIA = BASE / "evidencia"
+INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
 TMP = CODE / "tmp"
