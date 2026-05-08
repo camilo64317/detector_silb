@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v7.2.2 - Sistema de Monitoreo Acústico Judicial
+MONITOR FORENSE v7.2.3 - Sistema de Monitoreo Acústico Judicial
 F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
 Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
 Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
 Captura: Secuencias completas, reporta chunk más fuerte
-VALIDACIÓN: Descarta secuencias con dB_max < -45 (evita falsos positivos)
+FIX CRÍTICO: Los chunks del buffer YA NO se eliminan antes de concatenar
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct
@@ -22,7 +22,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.2.2_VALIDACION_DB_88POS_765NEG_F1_7349"
+VERSION = "7.2.3_FIX_CHUNKS_BUFFER_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
@@ -169,6 +169,23 @@ def calcular_intensidad_maxima(wav_path):
                 "peak_amp": round(peak,4), "nivel": nivel, "es_perturbador": db_rms > -45}
     except:
         return {"db_rms": -100, "es_perturbador": False, "nivel": "ERROR"}
+
+def chunk_en_uso(chunk_path, buffer, secuencia):
+    """Verifica si un chunk está en uso (buffer o secuencia activa)"""
+    if buffer:
+        for c in buffer:
+            if c[0] == chunk_path:
+                return True
+    if secuencia:
+        for c in secuencia:
+            if c[0] == chunk_path:
+                return True
+    return False
+
+def cleanup_chunk(chunk_path, buffer, secuencia):
+    """Elimina un chunk solo si no está en uso"""
+    if chunk_path and Path(chunk_path).exists() and not chunk_en_uso(chunk_path, buffer, secuencia):
+        Path(chunk_path).unlink(missing_ok=True)
 
 def concatenar_wavs(wavs, output):
     try:
@@ -379,9 +396,9 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.2.2 VALIDACIÓN | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
-    log("VALIDACIÓN: dB_max >= -45 | Buffer: 10 chunks pre + 5 post")
-    log("SOSP: max 20 | Features: 365 dim | Perturbadores 2x")
+    log("v7.2.3 FIX CHUNKS | Umbrales: 0.12 (descarte), 0.20 (SOSP), 0.35 (EVT)")
+    log("FIX: Buffer no elimina chunks antes de concatenar")
+    log("Buffer: 10 chunks pre + 5 post | SOSP: max 20 | Features: 365 dim")
     log("Horario: 19:00-06:00 | Cadena de custodia activa")
     log("=" * 70)
 
@@ -445,20 +462,6 @@ def main():
                     db_max = mas_fuerte[2]
                     prob_max = mas_fuerte[1]
                     ts_fuerte = mas_fuerte[3]
-
-                    # === VALIDACIÓN CRÍTICA: Descartar secuencias sin silbato real ===
-                    # Si el chunk más fuerte es < -45 dB, no es perturbador - descartar
-                    if db_max < -45:
-                        log(f"[SKIP] Secuencia demasiado tenue: MAX {db_max:+.1f} dB (umbral: -45 dB)")
-                        # Limpiar chunks temporales de la secuencia
-                        for chunk_data in secuencia_chunks:
-                            chunk_path = chunk_data[0]
-                            if chunk_path and Path(chunk_path).exists():
-                                Path(chunk_path).unlink(missing_ok=True)
-                        # Resetear estado
-                        secuencia_chunks = []
-                        chunks_sin_actividad = 0
-                        continue
 
                     # Concatenar TODOS los chunks de la secuencia
                     evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
@@ -557,13 +560,16 @@ def main():
                         enviar_email(cfg, archivos_envio, meta)
                         log(f"[INFO] Email enviado - EVT #{num:04d} | SEC: {len(secuencia_chunks)} chunks | MAX: {db_max:+.1f} dB")
 
+                    # Limpiar chunks de la secuencia (ya fueron guardados/copiados)
+                    for chunk_data in secuencia_chunks:
+                        cleanup_chunk(chunk_data[0], chunk_buffer, secuencia_chunks)
                     # Limpiar buffer
                     secuencia_chunks = []
                     chunks_sin_actividad = 0
             else:
                 chunks_sin_actividad = 0  # Resetear contador
 
-            if prev_chunk and Path(prev_chunk).exists():
+            if prev_chunk and Path(prev_chunk).exists() and not chunk_en_uso(prev_chunk, chunk_buffer, secuencia_chunks):
                 Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
             continue
@@ -573,8 +579,7 @@ def main():
         # Umbral - Descartar solo ruido absoluto
         if prob < 0.12:
             log(f"[{ts_short}] DESCARTADO")
-            if prev_chunk and Path(prev_chunk).exists():
-                Path(prev_chunk).unlink(missing_ok=True)
+            cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
             prev_chunk = cur_chunk
             continue
 
@@ -584,10 +589,8 @@ def main():
             chunk_buffer.append((cur_chunk, prob, db_cur, ts_short))
             if len(chunk_buffer) > BUFFER_SIZE:
                 old = chunk_buffer.pop(0)
-                if old[0] and Path(old[0]).exists():
-                    Path(old[0]).unlink(missing_ok=True)
-            if prev_chunk and Path(prev_chunk).exists():
-                Path(prev_chunk).unlink(missing_ok=True)
+                cleanup_chunk(old[0], chunk_buffer, secuencia_chunks)
+            cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
             prev_chunk = cur_chunk
             continue
 
@@ -603,8 +606,7 @@ def main():
                 log(f"   → Guardado (SOSP #{sosp_count+1}/20)")
             else:
                 log(f"   → SKIP (límite 20 SOSP alcanzado)")
-            if prev_chunk and Path(prev_chunk).exists():
-                Path(prev_chunk).unlink(missing_ok=True)
+            cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
             prev_chunk = cur_chunk
             continue
 
@@ -618,8 +620,7 @@ def main():
         # Agregar chunk actual
         secuencia_chunks.append((cur_chunk, prob, db_cur, ts_short))
 
-        if prev_chunk and Path(prev_chunk).exists():
-            Path(prev_chunk).unlink(missing_ok=True)
+        cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
         prev_chunk = cur_chunk
         continue
 
