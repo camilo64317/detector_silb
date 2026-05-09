@@ -1,3 +1,13 @@
+---
+title: Monitor Forense v7.8
+emoji: 🔍
+colorFrom: blue
+colorTo: gray
+sdk: gradio
+sdk_version: 4.44.0
+python_version: 3.10
+---
+
 # Monitor Forense v7.8 - Evidencia Pública de Perturbación Acústica
 
 ## Sistema de Monitoreo Acústico con Cadena de Custodia Inmutable
