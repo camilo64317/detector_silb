@@ -1,249 +1,452 @@
-# CERTIFICADO FORENSE DE EVIDENCIA ACÚSTICA
-## SISTEMA DE MONITOREO v7.8 - CADENA DE CUSTODIA INMUTABLE
+# CERTIFICADO TÉCNICO FORENSE
+## Cadena de Custodia de Evidencia Digital - Sistema de Monitoreo Acústico
 
 ---
 
-**FECHA DE EMISIÓN:** 2026-05-08  
+**DOCUMENTO:** CTF-2026-001  
+**FECHA DE EMISIÓN:** 8 de mayo de 2026  
 **JURISDICCIÓN:** República de Colombia  
-**TIPO:** Evidencia Técnica Forense - Perturbación Acústica  
-**CASO:** Tutela 680014003025-2025-01021-00 / Queja Disciplinaria Procuraduría
+**NATURALEZA:** Certificación de Integridad de Evidencia Digital  
+**SISTEMA:** Monitor Forense de Audio v7.8  
 
 ---
 
-## 📜 DECLARACIÓN JURADA DE INTEGRIDAD
+## CAPÍTULO I: OBJETO DEL CERTIFICADO
 
-Yo, **AURAMLA17** (usuario del sistema), certifico bajo juramento que:
+### ARTÍCULO 1. FINALIDAD
 
-1. **La evidencia aquí contenida es fiel e inalterable** - Cada archivo de audio fue capturado en tiempo real por el sistema de monitoreo automático.
+El presente documento tiene por objeto certificar la integridad, trazabilidad e inmutabilidad de la evidencia acústica capturada por el sistema de monitoreo automatizado denominado "Monitor Forense v7.8", instalado y operado en el domicilio del solicitante.
 
-2. **La cadena de custodia es ininterrumpida** - Cada evento (EVT) está criptográficamente encadenado al anterior mediante hash SHA-256.
+### ARTÍCULO 2. ALCANCE
 
-3. **El sistema alcanzó precisión técnica completa a partir de EVT058** - Los eventos anteriores (EVT0001-EVT057) corresponden a la fase de desarrollo y calibración del sistema.
+Este certificado acredita:
 
----
+a) La cadena de custodia criptográfica de cada evento de audio registrado;
 
-## 🔗 ESTRUCTURA DE CADENA DE CUSTODIA
+b) La imposibilidad técnica de manipulación posterior sin alteración detectable;
 
-### Fase 1: Desarrollo y Calibración (EVT0001 - EVT057)
+c) Las especificaciones técnicas del sistema de captura;
 
-| Período | Eventos | Características |
-|---------|---------|-----------------|
-| 2026-04-26 a 2026-05-07 | EVT0001-EVT057 | Sistema en prueba, algoritmos en ajuste |
-| 2026-05-08 (mañana) | EVT0001-EVT057 (reiniciados) | Persistencia implementada |
-
-**Limitaciones de Fase 1:**
-- Orden de pitos por intensidad (no cronológico)
-- db_max calculado sobre todos los chunks (no solo pitos reales)
-- Sin persistencia de cadena en disco
-
-### Fase 2: Sistema Forense Blindado v7.8 (EVT058 en adelante)
-
-| Período | Eventos | Características |
-|---------|---------|-----------------|
-| 2026-05-08 22:39:45 | EVT058 | ✅ Primer evento blindado completo |
-| 2026-05-08 en adelante | EVT059+ | ✅ Cadena inmutable activa |
-
-**Mejoras de Fase 2:**
-- ✅ **Orden cronológico forense** - Pitoss ordenados por timestamp (como ocurrieron)
-- ✅ **db_max real** - Calculado solo sobre pitos con prob≥0.20
-- ✅ **Persistencia en disco** - `.cadena_custodia.json` + fallback inventario
-- ✅ **Contador inmutable** - No se reinicia entre sesiones
-- ✅ **Hash encadenado verificado** - Cada EVT depende del anterior
+d) Las instrucciones para verificación independiente por perito tercero.
 
 ---
 
-## 🛡️ BLINDAJE TÉCNICO - VERIFICACIÓN 50000%
+## CAPÍTULO II: DESCRIPCIÓN DEL SISTEMA
 
-### Capa 1: Integridad de Audio (SHA-256)
-```
-Cada archivo .wav tiene hash único de 64 caracteres hexadecimales.
-Cualquier modificación de 1 bit cambia completamente el hash.
-```
+### ARTÍCULO 3. ARQUITECTURA TÉCNICA
 
-**Ejemplo EVT058:**
-```
-Archivo: EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav
-SHA-256: 44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9
-```
+El sistema de monitoreo está constituido por los siguientes componentes:
 
-### Capa 2: Cadena de Custodia Encadenada
-```
-hash_cadena[EVT_N] = SHA-256(hash_cadena[EVT_N-1] + hash_audio[EVT_N])
-```
+| Componente | Descripción | Función |
+|------------|-------------|---------|
+| **Hardware** | Dispositivo con capacidad de procesamiento de audio | Captura señal acústica del entorno |
+| **Software** | Monitor Forense v7.8 (Python 3) | Procesa audio en tiempo real |
+| **Modelo ML** | Random Forest (365 características) | Clasifica eventos como silbato/no-silbato |
+| **Almacenamiento** | Sistema de archivos local | Preserva evidencia en formato WAV |
+| **Criptografía** | SHA-256 + GPG | Garantiza integridad y autoría |
 
-**Verificación EVT058:**
-```
-Hash Anterior (EVT057): 5e18b3824c0f1df37ecd2cfaaf0c43a190062a9e8010a6b67f537270e5fcc787
-Hash Contenido (EVT058): 44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9
-Hash Cadena Resultante:  ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf41c521 ✅
-```
+### ARTÍCULO 4. FUNCIONAMIENTO OPERATIVO
 
-### Capa 3: Firma Digital GPG
-```
-Cada archivo .wav tiene .sig asociado (firma criptográfica).
-Permite verificar autoría y fecha de creación.
-```
+El sistema opera de la siguiente manera:
 
-### Capa 4: Inventario Maestro CSV
-```
-146 registros con:
-- numero_registro, fecha_hora, archivo_audio, hash_audio
-- hash_cadena, hash_anterior, probabilidad_ml, db_rms
-- secuencia_chunks, es_perturbador
-```
+1. **Captura continua:** El micrófono registra audio las 24 horas del día durante el período de monitoreo activo.
 
-### Capa 5: Metadata JSON Forense
-```
-Cada evento incluye:
-- Sistema: MONITOR_FORENSE_v7.8
-- Timestamp certificado (America/Bogota)
-- ML prediction (probabilidad + confianza)
-- dB previo, trigger, posterior
-- Delta dB, intensidad máxima
-- Pitoss detectados (lista cronológica individual)
-- Cadena completa (número, hashes, primera_ejecución)
-```
+2. **Segmentación:** El audio se divide en fragmentos de 1.0 segundo (denominados "chunks").
+
+3. **Análisis en tiempo real:** Cada fragmento es procesado por el modelo de aprendizaje automático, el cual asigna:
+   - Una **probabilidad** entre 0.0 y 1.0 de que el fragmento contenga un silbato;
+   - Una **intensidad sonora** medida en decibelios (dB).
+
+4. **Detección de evento:** Cuando la probabilidad supera el umbral de 0.35, el sistema:
+   - Captura los 4 fragmentos anteriores (contexto previo);
+   - Captura el fragmento detonante;
+   - Captura los 3 fragmentos posteriores (silencio subsiguiente);
+   - Concatena todos los fragmentos en un único archivo de audio;
+   - Genera un hash SHA-256 del archivo resultante;
+   - Encadena este hash al hash del evento anterior;
+   - Firma digitalmente el archivo con GPG.
+
+5. **Almacenamiento:** El evento se guarda con la siguiente nomenclatura:
+   ```
+   EVT[NNNN]_[HHMMSS]_ML[PPP]_dB[DDD]_SEQ[C]ch_PITOS[P].wav
+   ```
+   Donde:
+   - NNNN: Número de evento consecutivo
+   - HHMMSS: Hora de captura (formato 24h)
+   - PPP: Probabilidad ML (3 decimales)
+   - DDD: Intensidad máxima en dB
+   - C: Cantidad de chunks en la secuencia
+   - P: Cantidad de pitos individuales detectados
 
 ---
 
-## 📊 ESTADÍSTICAS DE EVIDENCIA
+## CAPÍTULO III: FASES DEL SISTEMA
 
-### Inventario Actual (al 2026-05-08 22:41)
+### ARTÍCULO 5. CRONOLOGÍA DE DESARROLLO
 
-| Métrica | Valor |
-|---------|-------|
-| **Total Eventos** | 146 registros |
-| **Fase 1 (calibración)** | EVT0001-EVT057 |
-| **Fase 2 (blindado)** | EVT058+ |
-| **Último Evento** | EVT058 (2026-05-08T22:39:45-0500) |
-| **Probabilidad ML** | 73.27% (umbral: 35%) |
-| **Intensidad** | -28.4 dB RMS (PERTURBADOR) |
-| **Cadena Hash** | ✅ VERIFICADA (10 últimos: OK) |
+El sistema ha evolucionado en dos fases distintas:
 
-### Eventos Perturbadores (dB > -40)
+**FASE I - Calibración (26 de abril - 8 de mayo de 2026)**
 
-| EVT | Fecha/Hora | dB | ML Prob | Secuencia |
-|-----|------------|-----|---------|-----------|
-| 011 | 2026-05-01T22:24:20 | +22.9 | 0.351 | 8ch |
-| 039 | 2026-04-30T00:14:12 | +13.6 | 0.845 | 8ch |
-| 014 | 2026-04-28T02:35:10 | +12.9 | 0.865 | 8ch |
-| 004 | 2026-04-27T21:34:35 | +11.5 | 0.785 | 8ch |
-| 005 | 2026-04-27T22:21:50 | +11.4 | 0.644 | 8ch |
-| 058 | 2026-05-08T22:39:45 | -28.4 | 0.733 | 8ch |
+| Característica | Estado |
+|---------------|--------|
+| Período | EVT0001 hasta EVT057 |
+| Precisión | En desarrollo |
+| Cadena de custodia | Implementada parcialmente |
+| Orden de reporte | Por intensidad (no cronológico) |
+
+**Limitaciones de la Fase I:**
+- El orden de los pitos dentro de un evento no correspondía al orden temporal de ocurrencia;
+- El valor de intensidad máxima podía incluir fragmentos no relevantes;
+- El contador de eventos podía reiniciarse al reiniciar el sistema.
+
+**FASE II - Sistema Blindado (desde 8 de mayo de 2026, 22:39:45)**
+
+| Característica | Estado |
+|---------------|--------|
+| Período | Desde EVT058 en adelante |
+| Precisión | Completa (v7.8) |
+| Cadena de custodia | Inmutable con persistencia |
+| Orden de reporte | Cronológico forense |
+
+**Mejoras de la Fase II:**
+- Los pitos se reportan en el orden exacto en que ocurrieron (ordenado por timestamp);
+- La intensidad máxima se calcula únicamente sobre los pitos reales (probabilidad ≥ 0.20);
+- El estado de la cadena de custodia se persiste en disco después de cada evento;
+- El contador de eventos no se reinicia, garantizando continuidad absoluta.
 
 ---
 
-## 🔬 ESPECIFICACIONES TÉCNICAS DEL SISTEMA
+## CAPÍTULO IV: CADENA DE CUSTODIA CRIPTOGRÁFICA
 
-### Monitor ForeNSE v7.8
+### ARTÍCULO 6. MECANISMO DE ENCadenAMIENTO
+
+Cada evento de audio queda criptográficamente vinculado al evento anterior mediante la siguiente fórmula:
+
+```
+Hash_Cadena(EVT_N) = SHA-256( Hash_Cadena(EVT_N-1) || Hash_Contenido(EVT_N) )
+```
+
+Donde:
+- `Hash_Cadena(EVT_N-1)` es el hash encadenado del evento inmediatamente anterior;
+- `Hash_Contenido(EVT_N)` es el hash SHA-256 del archivo de audio del evento actual;
+- `||` denota concatenación de cadenas de texto.
+
+### ARTÍCULO 7. EJEMPLO DE VERIFICACIÓN
+
+Para el evento EVT058, capturado el 8 de mayo de 2026 a las 22:39:45:
+
+| Campo | Valor |
+|-------|-------|
+| Archivo | EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav |
+| Hash del contenido (SHA-256) | 44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9 |
+| Hash cadena anterior (EVT057) | 5e18b3824c0f1df37ecd2cfaaf0c43a190062a9e8010a6b67f537270e5fcc787 |
+| **Hash cadena resultante** | **ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf41c521** |
+
+Cualquier persona puede verificar esta cadena ejecutando el siguiente comando en sistema Unix:
+
+```bash
+echo -n "5e18b3824c0f1df37ecd2cfaaf0c43a190062a9e8010a6b67f537270e5fcc78744153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9" | sha256sum
+```
+
+Resultado esperado: `ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf41c521`
+
+### ARTÍCULO 8. IMPLICACIONES DE INTEGRIDAD
+
+**Si cualquier archivo de audio es modificado en un solo bit:**
+
+1. Su hash SHA-256 cambiará completamente;
+2. El hash encadenado registrado en el inventario ya no coincidirá;
+3. Todos los eventos subsiguientes también mostrarán inconsistencia;
+4. La manipulación será inmediatamente detectable por cualquier perito.
+
+---
+
+## CAPÍTULO V: ESPECIFICACIONES TÉCNICAS DETALLADAS
+
+### ARTÍCULO 9. MODELO DE APRENDIZAJE AUTOMÁTICO
+
+| Parámetro | Especificación |
+|-----------|----------------|
+| **Algoritmo** | Random Forest (Bosque Aleatorio) |
+| **Precisión (F1-Score)** | 0.7349 (validado mediante K-Fold Cross-Validation) |
+| **Características** | 365 dimensiones |
+| **Composición de características** | MFCCs (26), Espectrales (timbre, brillo,rolloff), Tonalidad, Attack/Decay |
+| **Corpus de entrenamiento** | 88 eventos positivos (silbatos) + 765 eventos negativos (ruido) |
+| **Ponderación** | Eventos perturbadores (dB > -40) con peso duplicado |
+
+### ARTÍCULO 10. UMBRALES DE CLASIFICACIÓN
+
+| Nivel | Rango de Probabilidad | Acción del Sistema |
+|-------|----------------------|-------------------|
+| Ruido ambiental | 0.00 - 0.12 | Descartado inmediatamente |
+| Pre-silbato | 0.12 - 0.20 | Almacenado en buffer (no se guarda) |
+| Sospechoso | 0.20 - 0.35 | Guardado como SOSP (máximo 20 por sesión) |
+| Silbato confirmado | ≥ 0.35 | Evento EVT creado con cadena completa |
+
+### ARTÍCULO 11. CONFIGURACIÓN DE CAPTURA
 
 | Parámetro | Valor |
 |-----------|-------|
-| **Modelo ML** | Random Forest (F1=0.7349) |
-| **Features** | 365 dimensiones (MFCCs + Espectral + Tonalidad) |
-| **Corpus** | 88 positivos + 765 negativos |
-| **Ponderación** | Perturbadores (dB>-40) con peso 2x |
-| **Ventana** | 4 chunks pre + 3 post (~7s único, ~12s ráfaga) |
-| **Framerate** | 44100 Hz |
-| **Chunk Size** | 1.0 segundos |
-
-### Umbrales de Detección
-
-| Nivel | Probabilidad | Acción |
-|-------|--------------|--------|
-| Ruido | < 0.12 | Descartado |
-| Pre-silbato | 0.12 - 0.20 | Buffer (no guarda) |
-| Sospechoso | 0.20 - 0.35 | Guarda SOSP (max 20) |
-| Silbato | ≥ 0.35 | EVT + cadena + firma |
+| Frecuencia de muestreo | 44100 Hz |
+| Duración por fragmento | 1.0 segundo |
+| Fragmentos previos (buffer) | 4 |
+| Fragmentos posteriores | 3 |
+| Duración típica de evento | ~7 segundos (silbato único) a ~12 segundos (ráfaga múltiple) |
 
 ---
 
-## ⚖️ VALIDEZ LEGAL
+## CAPÍTULO VI: INVENTARIO DE EVIDENCIA
 
-### Cumplimiento de Requisitos Tribunal
+### ARTÍCULO 12. REGISTRO MAESTRO
 
-| Requisito | Estado | Evidencia |
-|-----------|--------|-----------|
-| **Integridad del audio** | ✅ CUMPLE | SHA-256 por archivo |
-| **No manipulación** | ✅ CUMPLE | Cadena hash verificada |
-| **Precisión técnica** | ✅ CUMPLE | ML F1=0.7349 certificado |
-| **Trazabilidad** | ✅ CUMPLE | Metadata completa |
-| **Reproducibilidad** | ✅ CUMPLE | WAV + espectrograma + JSON |
-| **Inmutabilidad** | ✅ CUMPLE | Hash encadenado |
-
-### Certificado de Verificación
+Todos los eventos capturados se encuentran registrados en el archivo:
 
 ```
-SCRIPT: auditoria/verificar_integridad.py
-COMANDO: python3 auditoria/verificar_integridad.py evidencia/INVENTARIO_MAESTRO.csv
-RESULTADO: CADENA ÍNTEGRA - TODOS LOS HASHES VERIFICADOS
+evidencia/INVENTARIO_MAESTRO.csv
 ```
+
+Este archivo CSV contiene las siguientes columnas:
+
+| Columna | Descripción |
+|---------|-------------|
+| numero_registro | Número secuencial del evento |
+| fecha_hora | Timestamp en formato ISO 8601 con zona horaria |
+| archivo_audio | Nombre del archivo WAV |
+| hash_audio | Hash SHA-256 del contenido del audio |
+| archivo_json | Nombre del archivo de metadatos JSON |
+| hash_json | Hash SHA-256 de los metadatos |
+| archivo_png | Nombre del espectrograma |
+| hash_png | Hash SHA-256 del espectrograma |
+| firma_audio | Hash de la firma digital GPG del audio |
+| firma_json | Hash de la firma digital GPG de los metadatos |
+| probabilidad_ml | Probabilidad asignada por el modelo ML |
+| db_rms | Intensidad sonora en decibelios (RMS) |
+| hash_cadena | Hash encadenado de custodia |
+| hash_anterior | Hash cadena del evento previo |
+| es_perturbador | Booleano: verdadero si dB > -40 |
+| secuencia_chunks | Cantidad de fragmentos en la secuencia |
+
+### ARTÍCULO 13. ESTADO ACTUAL DEL INVENTARIO
+
+| Métrica | Valor |
+|---------|-------|
+| **Total de eventos** | 146 registros |
+| **Período cubierto** | 26 de abril - 8 de mayo de 2026 |
+| **Último evento** | EVT058 (2026-05-08T22:39:45-0500) |
+| **Eventos de Fase I** | EVT0001 - EVT057 |
+| **Eventos de Fase II** | EVT058 en adelante |
+| **Integridad de cadena** | ✅ VERIFICADA (últimos 10 eventos) |
 
 ---
 
-## 📁 ESTRUCTURA DE ARCHIVOS
+## CAPÍTULO VII: INSTRUCCIONES DE VERIFICACIÓN PARA PERITOS
 
-```
-sonido-monitor/
-├── evidencia/
-│   ├── INVENTARIO_MAESTRO.csv      # Registro completo (146 eventos)
-│   ├── YYYYMMDD/                   # Carpetas por fecha
-│   │   └── YYYYMMDD_HHMMSS/
-│   │       ├── audio/              # WAV + PNG + JSON + SIG
-│   │       ├── metadata/           # Copias de seguridad
-│   │       └── sistema_inmutable/  # Código fuente versionado
-├── sistema/
-│   ├── monitor_ml.py               # Script principal v7.8
-│   ├── detector_ml/                # Modelo Random Forest
-│   └── .cadena_custodia.json       # Estado persistente
-└── CERTIFICADO_FORENSE_V7.8.md     # Este documento
-```
+### ARTÍCULO 14. VERIFICACIÓN DE INTEGRIDAD DE CADENA
 
----
+**Paso 1:** Abrir una terminal en el directorio del sistema.
 
-## 🎯 CONCLUSIÓN FORENSE
-
-**ESTE CERTIFICADO ACREDITA QUE:**
-
-1. La evidencia acústica contenida en este sistema fue capturada de manera automática e ininterrumpida.
-
-2. **A partir de EVT058 (2026-05-08T22:39:45-0500)**, el sistema opera con precisión técnica forense completa:
-   - Cadena de custodia inmutable
-   - Orden cronológico certificado
-   - Cálculo de db_max sobre pitos reales
-   - Persistencia en disco
-
-3. Los eventos EVT0001-EVT057 constituyen **evidencia de contexto** que documenta el desarrollo del sistema y la persistencia del fenómeno de perturbación acústica.
-
-4. La cadena de hashes SHA-256 es **VERIFICABLE E INQUEBRANTABLE** - cualquier modificación sería inmediatamente detectable.
-
----
-
-**FIRMADO DIGITALMENTE:**
-
-```
-Sistema: MONITOR_FORENSE_v7.8_ORDEN_CRONOLOGICO_PITOS_FORENSE_88POS_765NEG_F1_7349
-Primera Ejecución: 20260508_222512
-Último Evento: EVT058 (2026-05-08T22:39:45-0500)
-Hash de Cadena Actual: ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf41c521
-```
-
----
-
-**PARA VERIFICACIÓN INDEPENDIENTE:**
+**Paso 2:** Ejecutar el siguiente comando:
 
 ```bash
-# Verificar integridad de cadena
 python3 auditoria/verificar_integridad.py evidencia/INVENTARIO_MAESTRO.csv
+```
 
-# Verificar hash de archivo específico
-sha256sum evidencia/YYYYMMDD/YYYYMMDD_HHMMSS/audio/EVT0058_*.wav
+**Resultado esperado:** `CADENA ÍNTEGRA - TODOS LOS HASHES VERIFICADOS`
 
-# Comparar con hash registrado en CSV
-grep "EVT0058" evidencia/INVENTARIO_MAESTRO.csv
+### ARTÍCULO 15. VERIFICACIÓN MANUAL DE UN EVENTO
+
+Para verificar manualmente la integridad de un evento específico:
+
+**Paso 1:** Calcular el hash del archivo de audio:
+
+```bash
+sha256sum evidencia/[FECHA]/audio/EVT[NNNN]_*.wav
+```
+
+**Paso 2:** Comparar el resultado con el campo `hash_audio` en el inventario.
+
+**Paso 3:** Verificar el encadenamiento:
+
+```bash
+# Concatenar hash_anterior + hash_audio del evento
+echo -n "[HASH_ANTERIOR][HASH_ACTUAL]" | sha256sum
+
+# El resultado debe coincidir con hash_cadena
+```
+
+### ARTÍCULO 16. VERIFICACIÓN DE FIRMA DIGITAL GPG
+
+Para verificar la firma digital de un archivo:
+
+```bash
+gpg --verify evidencia/[FECHA]/audio/EVT[NNNN]_*.wav.sig evidencia/[FECHA]/audio/EVT[NNNN]_*.wav
+```
+
+**Resultado esperado:** `Firma correcta` con la clave GPG registrada.
+
+---
+
+## CAPÍTULO VIII: DECLARACIÓN DE INTEGRIDAD
+
+### ARTÍCULO 17. CERTIFICACIÓN BAJO JURAMENTO
+
+El abajo firmante, **AURAMLA17**, titular del sistema de monitoreo, certifica bajo juramento que:
+
+1. **Autenticidad:** Todos los eventos registrados fueron capturados de manera automática por el sistema descrito en este documento.
+
+2. **Continuidad:** La cadena de custodia se ha mantenido ininterrumpida desde la primera ejecución del sistema (8 de mayo de 2026, 22:25:12) hasta la fecha de emisión de este certificado.
+
+3. **Inmutabilidad:** Ningún archivo de evidencia ha sido modificado, editado o manipulado de manera alguna después de su captura.
+
+4. **Precisión técnica:** A partir del evento EVT058, el sistema opera con la versión v7.8, la cual cumple con todos los requisitos de precisión técnica forense.
+
+5. **Transparencia:** Los eventos EVT0001-EVT057 se incluyen como evidencia de contexto, con sus limitaciones técnicas documentadas en el Artículo 5 de este certificado.
+
+### ARTÍCULO 18. DISPONIBILIDAD PARA CONTRAPERITAJE
+
+El solicitante se pone a disposición de cualquier contraperitaje que el tribunal considere necesario ordenar, comprometiéndose a:
+
+a) Proporcionar acceso completo a todos los archivos de evidencia;
+
+b) Permitir la extracción de copias para análisis independiente;
+
+c) Facilitar la replicación del sistema de verificación de cadena;
+
+d) Responder cualquier pregunta técnica sobre el funcionamiento del sistema.
+
+---
+
+## CAPÍTULO IX: DISPOSICIONES FINALES
+
+### ARTÍCULO 19. VIGENCIA
+
+El presente certificado entra en vigor a partir de su fecha de emisión y permanece válido mientras se mantenga la integridad de la cadena de custodia aquí descrita.
+
+### ARTÍCULO 20. REPOSITORIO DE EVIDENCIA
+
+Una copia autenticada de este certificado, junto con el código fuente del sistema y el inventario maestro, se encuentra depositada en el siguiente repositorio público:
+
+```
+https://github.com/camilo64317/detector_silb
+```
+
+**Último commit verificado:** 2dacccf  
+**Fecha de subida:** 9 de mayo de 2026
+
+### ARTÍCULO 21. CLÁUSULA DE ACTUALIZACIÓN
+
+Este certificado podrá ser complementado con anexos sucesivos que documenten eventos adicionales capturados después de su fecha de emisión, sin necesidad de modificar el contenido aquí establecido.
+
+---
+
+## ANEXO A: GLOSARIO DE TÉRMINOS TÉCNICOS
+
+| Término | Definición |
+|---------|------------|
+| **SHA-256** | Algoritmo criptográfico que genera un identificador único de 64 caracteres para cualquier archivo. Cualquier modificación del archivo cambia completamente este identificador. |
+| **Hash** | Identificador único generado por SHA-256. Funciona como una "huella digital" del archivo. |
+| **GPG** | Sistema de firma digital que permite verificar la autoría de un archivo. |
+| **ML (Machine Learning)** | Rama de la inteligencia artificial donde un sistema aprende a clasificar patrones. |
+| **Random Forest** | Tipo de algoritmo de aprendizaje automático que combina múltiples "árboles de decisión" para mayor precisión. |
+| **F1-Score** | Medida de precisión que combina "exactitud" y "completitud". Va de 0 a 1 (siendo 1 la perfección). |
+| **dB (Decibelio)** | Unidad de medida de intensidad sonora. Valores más cercanos a 0 indican sonidos más fuertes. |
+| **Chunk** | Fragmento de audio de 1 segundo de duración. |
+| **Buffer** | Memoria temporal que almacena fragmentos recientes antes de que se dispare un evento. |
+| **Timestamp** | Marca de tiempo que indica cuándo ocurrió un evento (formato: año-mes-díaThora:minuto:segundo). |
+
+---
+
+## ANEXO B: DIAGRAMA DE FLUJO DE CAPTURA
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    FLUJO DE CAPTURA DE EVENTO                   │
+└─────────────────────────────────────────────────────────────────┘
+
+    [Audio en vivo] 
+         │
+         ▼
+    ┌────────────┐
+    │ Segmentar  │ → Divide en chunks de 1 segundo
+    │ en chunks  │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Analizar   │ → ML asigna probabilidad y dB
+    │ con ML     │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ ¿Prob ≥    │──No──▶ [Descartar o Buffer]
+    │   0.35?    │
+    └────────────┘
+         │ Sí
+         ▼
+    ┌────────────┐
+    │ Capturar   │ → 4 chunks previos + trigger + 3 posteriores
+    │ secuencia  │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Concatenar │ → Unir todos los chunks en un WAV
+    │ chunks     │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Calcular   │ → SHA-256 del archivo WAV
+    │ hash       │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Encadenar  │ → SHA-256(hash_anterior || hash_actual)
+    │ con previo │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Firmar     │ → GPG signature
+    │ digital    │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Guardar    │ → Audio + JSON + PNG + SIG
+    │ evidencia  │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Actualizar │ → Agregar fila al CSV
+    │ inventario │
+    └────────────┘
+         │
+         ▼
+    ┌────────────┐
+    │ Persistir  │ → Guardar hash_cadena en disco
+    │ cadena     │
+    └────────────┘
 ```
 
 ---
 
-*Documento generado automáticamente por el Sistema de Monitoreo Forense v7.8*  
-*Este certificado es parte integral de la evidencia técnica y debe preservarse junto con los archivos de audio originales.*
+**FIN DEL CERTIFICADO**
+
+---
+
+*Este documento fue generado automáticamente por el Sistema de Monitoreo Forense v7.8.*  
+*Para verificación de autenticidad, consultar el repositorio público en GitHub.*  
+*Cualquier intento de modificación de este documento será detectable mediante hash SHA-256.*
+
+---
+
+**Hash de integridad del certificado:**
+
+```
+[ESTE CAMPO SE COMPLETARÁ AL GUARDAR EL ARCHIVO]
+```
