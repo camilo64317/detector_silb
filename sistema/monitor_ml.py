@@ -64,6 +64,98 @@ RUNNING = True
 CADENA_STATE_FILE = DIR_SYS / ".cadena_custodia.json"
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 
+# Configuración Hugging Face Spaces
+HF_TOKEN = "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"
+HF_REPO_ID = "camilo64317/forense"
+
+def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
+    """Sube un evento nuevo a Hugging Face Space automáticamente"""
+    try:
+        from huggingface_hub import HfApi
+        api = HfApi(token=HF_TOKEN)
+
+        # Subir archivos de audio
+        base_repo_path = f"evidencia/audio"
+
+        api.upload_file(
+            path_or_fileobj=str(wav_path),
+            path_in_repo=f"{base_repo_path}/{nombre}.wav",
+            repo_id=HF_REPO_ID,
+            repo_type='space'
+        )
+        api.upload_file(
+            path_or_fileobj=str(png_path),
+            path_in_repo=f"{base_repo_path}/{nombre}.png",
+            repo_id=HF_REPO_ID,
+            repo_type='space'
+        )
+        api.upload_file(
+            path_or_fileobj=str(json_path),
+            path_in_repo=f"{base_repo_path}/{nombre}.json",
+            repo_id=HF_REPO_ID,
+            repo_type='space'
+        )
+
+        # Actualizar CSV de inventario en el Space
+        import csv
+        import tempfile
+        import io
+
+        # Leer inventario actual del Space
+        try:
+            from huggingface_hub import hf_hub_download
+            csv_path = hf_hub_download(
+                repo_id=HF_REPO_ID,
+                repo_type='space',
+                filename="evidencia/INVENTARIO_MAESTRO.csv"
+            )
+            with open(csv_path, 'r') as f:
+                reader = csv.DictReader(f)
+                existing_rows = list(reader)
+        except:
+            existing_rows = []
+
+        # Agregar nuevo evento
+        new_row = {
+            'numero_registro': inventario_data['numero_registro'],
+            'fecha_hora': inventario_data['fecha_hora'],
+            'archivo_audio': inventario_data['archivo_audio'],
+            'hash_audio': inventario_data['hash_audio'],
+            'archivo_json': inventario_data['archivo_json'],
+            'hash_json': inventario_data['hash_json'],
+            'archivo_png': inventario_data['archivo_png'],
+            'hash_png': inventario_data['hash_png'],
+            'firma_audio': inventario_data['firma_audio'],
+            'firma_json': inventario_data['firma_json'],
+            'probabilidad_ml': inventario_data['probabilidad_ml'],
+            'db_rms': inventario_data['db_rms'],
+            'hash_cadena': inventario_data['hash_cadena'],
+            'hash_anterior': inventario_data['hash_anterior'],
+            'es_perturbador': inventario_data['es_perturbador']
+        }
+        existing_rows.append(new_row)
+
+        # Escribir CSV temporal y subir
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False, newline='') as f:
+            fieldnames = list(new_row.keys())
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(existing_rows)
+            temp_csv = f.name
+
+        api.upload_file(
+            path_or_fileobj=temp_csv,
+            path_in_repo="evidencia/INVENTARIO_MAESTRO.csv",
+            repo_id=HF_REPO_ID,
+            repo_type='space'
+        )
+
+        import os
+        os.unlink(temp_csv)
+
+    except Exception as e:
+        raise Exception(f"Error subiendo a HF: {e}")
+
 def cargar_cadena_custodia():
     """Carga estado de cadena de custodia desde disco o inventario"""
     global CADENA
@@ -697,6 +789,13 @@ def main():
 
                         enviar_email(cfg, archivos_envio, meta)
                         log(f"[INFO] Email enviado - EVT #{num:04d} | {len(secuencia_chunks)} chunks | {len(pitos)} PITOS | MAX: {db_max:+.1f} dB")
+
+                        # Auto-subida a Hugging Face Space
+                        try:
+                            subir_a_huggingface(nombre, final_wav, png_path, json_path, inventario_data)
+                            log(f"[HF] EVT #{num:04d} subido a Hugging Face Space")
+                        except Exception as e:
+                            log(f"[HF] Error subiendo EVT #{num:04d}: {e}")
 
                     # Limpiar chunks de la secuencia (ya fueron guardados/copiados)
                     for chunk_data in secuencia_chunks:
