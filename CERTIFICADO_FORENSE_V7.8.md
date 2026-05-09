@@ -4,10 +4,14 @@
 ---
 
 **DOCUMENTO:** CTF-2026-001  
-**FECHA DE EMISIÓN:** 8 de mayo de 2026  
+**FECHA DE EMISIÓN:** 9 de mayo de 2026  
 **JURISDICCIÓN:** República de Colombia  
 **NATURALEZA:** Certificación de Integridad de Evidencia Digital  
 **SISTEMA:** Monitor Forense de Audio v7.8  
+**ORQUESTADOR:** Camilo Eduardo González Guerrero  
+**CORREO ELECTRÓNICO:** auramla17@gmail.com  
+**DISPOSITIVO DE CAPTURA:** Teléfono móvil Android con entorno UserLand (Linux)  
+**UBICACIÓN DEL DISPOSITIVO:** Interior del domicilio del orquestador  
 
 ---
 
@@ -37,13 +41,27 @@ d) Las instrucciones para verificación independiente por perito tercero.
 
 El sistema de monitoreo está constituido por los siguientes componentes:
 
-| Componente | Descripción | Función |
-|------------|-------------|---------|
-| **Hardware** | Dispositivo con capacidad de procesamiento de audio | Captura señal acústica del entorno |
-| **Software** | Monitor Forense v7.8 (Python 3) | Procesa audio en tiempo real |
-| **Modelo ML** | Random Forest (365 características) | Clasifica eventos como silbato/no-silbato |
-| **Almacenamiento** | Sistema de archivos local | Preserva evidencia en formato WAV |
+| Componente | Especificación Real | Función |
+|------------|---------------------|---------|
+| **Dispositivo físico** | Teléfono móvil con sistema operativo Android | Plataforma hardware de captura |
+| **Entorno de ejecución** | UserLand Services (terminal Linux en Android) | Proporciona capacidades completas de sistema Linux en dispositivo móvil |
+| **Micrófono** | Micrófono integrado del dispositivo Android | Captura señal acústica del entorno domiciliario |
+| **Software** | Monitor Forense v7.8 (Python 3.11) | Procesa audio en tiempo real dentro de UserLand |
+| **Modelo ML** | Random Forest (365 características, F1=0.7349) | Clasifica eventos como silbato/no-silbato |
+| **Almacenamiento** | Sistema de archivos interno de Android (/sdcard) | Preserva evidencia en formato WAV |
 | **Criptografía** | SHA-256 + GPG | Garantiza integridad y autoría |
+
+### ARTÍCULO 3.1. PARTICULARIDADES DEL DISPOSITIVO ANDROID
+
+La elección de un dispositivo Android con UserLand como plataforma de captura presenta las siguientes características forenses:
+
+a) **Inmovilidad:** El dispositivo se encuentra fijado en ubicación permanente dentro del domicilio, garantizando consistencia en la captura.
+
+b) **Autonomía:** El sistema opera de manera continua sin intervención humana directa.
+
+c) **Aislamiento:** El entorno UserLand proporciona un espacio de ejecución aislado del sistema operativo Android principal.
+
+d) **Trazabilidad de hostname:** El dispositivo se identifica como `localhost` en la metadata de cada evento.
 
 ### ARTÍCULO 4. FUNCIONAMIENTO OPERATIVO
 
@@ -139,9 +157,37 @@ Para el evento EVT058, capturado el 8 de mayo de 2026 a las 22:39:45:
 | Campo | Valor |
 |-------|-------|
 | Archivo | EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav |
+| Tamaño del archivo | 723,480 bytes (723 KB) |
 | Hash del contenido (SHA-256) | 44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9 |
 | Hash cadena anterior (EVT057) | 5e18b3824c0f1df37ecd2cfaaf0c43a190062a9e8010a6b67f537270e5fcc787 |
 | **Hash cadena resultante** | **ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf41c521** |
+
+### ARTÍCULO 7.1. VERIFICACIÓN DEL HASH SHA-256 DEL ARCHIVO FÍSICO
+
+Cualquier persona puede verificar que el hash registrado corresponde al archivo físico real ejecutando:
+
+**En sistema Linux/Unix:**
+```bash
+sha256sum evidencia/20260508/20260508_222512/audio/EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav
+```
+
+**Resultado esperado:**
+```
+44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9  EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav
+```
+
+**En Android con UserLand:**
+```bash
+cd ~/sonido-monitor
+sha256sum evidencia/20260508/20260508_222512/audio/EVT0058_*.wav
+```
+
+**En Windows (PowerShell):**
+```powershell
+Get-FileHash -Path "evidencia\20260508\20260508_222512\audio\EVT0058_*.wav" -Algorithm SHA256
+```
+
+Si el hash calculado **no coincide** con el registrado en este certificado, el archivo ha sido manipulado.
 
 Cualquier persona puede verificar esta cadena ejecutando el siguiente comando en sistema Unix:
 
@@ -246,6 +292,11 @@ Este archivo CSV contiene las siguientes columnas:
 
 **Paso 1:** Abrir una terminal en el directorio del sistema.
 
+**En Android con UserLand:**
+```bash
+cd ~/sonido-monitor
+```
+
 **Paso 2:** Ejecutar el siguiente comando:
 
 ```bash
@@ -253,6 +304,33 @@ python3 auditoria/verificar_integridad.py evidencia/INVENTARIO_MAESTRO.csv
 ```
 
 **Resultado esperado:** `CADENA ÍNTEGRA - TODOS LOS HASHES VERIFICADOS`
+
+### ARTÍCULO 14.1. VERIFICACIÓN DESDE CUALQUIER DISPOSITIVO
+
+La verificación puede realizarse desde cualquier dispositivo con las siguientes herramientas:
+
+| Plataforma | Comando de verificación |
+|------------|------------------------|
+| **Android + UserLand** | `sha256sum evidencia/.../audio/EVT*.wav` |
+| **Linux/Ubuntu** | `sha256sum evidencia/.../audio/EVT*.wav` |
+| **macOS** | `shasum -a 256 evidencia/.../audio/EVT*.wav` |
+| **Windows (PowerShell)** | `Get-FileHash -Algorithm SHA256 ruta\archivo.wav` |
+| **Windows (CMD)** | `certutil -hashfile ruta\archivo.wav SHA256` |
+
+### ARTÍCULO 14.2. HERRAMIENTA AUTOMÁTICA DE VERIFICACIÓN
+
+El sistema incluye un script Python que verifica automáticamente toda la cadena:
+
+```bash
+# Desde cualquier sistema con Python 3 instalado
+python3 auditoria/verificar_integridad.py evidencia/INVENTARIO_MAESTRO.csv
+```
+
+Este script:
+1. Lee cada fila del inventario maestro
+2. Calcula el hash esperado de cada archivo
+3. Verifica que el hash encadenado coincida
+4. Reporta cualquier inconsistencia
 
 ### ARTÍCULO 15. VERIFICACIÓN MANUAL DE UN EVENTO
 
@@ -291,9 +369,9 @@ gpg --verify evidencia/[FECHA]/audio/EVT[NNNN]_*.wav.sig evidencia/[FECHA]/audio
 
 ### ARTÍCULO 17. CERTIFICACIÓN BAJO JURAMENTO
 
-El abajo firmante, **AURAMLA17**, titular del sistema de monitoreo, certifica bajo juramento que:
+El abajo firmante, **CAMILO EDUARDO GONZÁLEZ GUERRERO**, titular del sistema de monitoreo y orquestador de la evidencia, certifica bajo juramento que:
 
-1. **Autenticidad:** Todos los eventos registrados fueron capturados de manera automática por el sistema descrito en este documento.
+1. **Autenticidad:** Todos los eventos registrados fueron capturados de manera automática por el sistema descrito en este documento, operando desde el dispositivo Android con UserLand ubicado en mi domicilio.
 
 2. **Continuidad:** La cadena de custodia se ha mantenido ininterrumpida desde la primera ejecución del sistema (8 de mayo de 2026, 22:25:12) hasta la fecha de emisión de este certificado.
 
@@ -302,6 +380,10 @@ El abajo firmante, **AURAMLA17**, titular del sistema de monitoreo, certifica ba
 4. **Precisión técnica:** A partir del evento EVT058, el sistema opera con la versión v7.8, la cual cumple con todos los requisitos de precisión técnica forense.
 
 5. **Transparencia:** Los eventos EVT0001-EVT057 se incluyen como evidencia de contexto, con sus limitaciones técnicas documentadas en el Artículo 5 de este certificado.
+
+6. **Ubicación del dispositivo:** El teléfono móvil Android que ejecuta el sistema se encuentra ubicado en el interior de mi domicilio, en posición fija, capturando el audio del entorno de manera continua durante el período de monitoreo nocturno.
+
+7. **Entorno técnico:** El sistema se ejecuta dentro de UserLand Services, una aplicación de Android que proporciona un entorno Linux completo, permitiendo la ejecución de Python 3 y herramientas de criptografía SHA-256 y GPG.
 
 ### ARTÍCULO 18. DISPONIBILIDAD PARA CONTRAPERITAJE
 
@@ -331,7 +413,7 @@ Una copia autenticada de este certificado, junto con el código fuente del siste
 https://github.com/camilo64317/detector_silb
 ```
 
-**Último commit verificado:** 2dacccf  
+**Último commit verificado:** 56e289e  
 **Fecha de subida:** 9 de mayo de 2026
 
 ### ARTÍCULO 21. CLÁUSULA DE ACTUALIZACIÓN
@@ -354,6 +436,9 @@ Este certificado podrá ser complementado con anexos sucesivos que documenten ev
 | **Chunk** | Fragmento de audio de 1 segundo de duración. |
 | **Buffer** | Memoria temporal que almacena fragmentos recientes antes de que se dispare un evento. |
 | **Timestamp** | Marca de tiempo que indica cuándo ocurrió un evento (formato: año-mes-díaThora:minuto:segundo). |
+| **UserLand** | Aplicación de Android que permite ejecutar un sistema Linux completo dentro del teléfono, sin necesidad de permisos de root. |
+| **CSV** | Archivo de texto plano con valores separados por comas, similar a una hoja de cálculo. |
+| **JSON** | Formato de texto legible para almacenar datos estructurados (metadata). |
 
 ---
 
