@@ -7,14 +7,13 @@ Visualización pública de evidencia acústica con cadena de custodia
 import gradio as gr
 import pandas as pd
 import hashlib
-import json
 from pathlib import Path
 from datetime import datetime
 
 # Configuración
 BASE_DIR = Path(__file__).parent
 INVENTARIO_CSV = BASE_DIR / "evidencia" / "INVENTARIO_MAESTRO.csv"
-AUDIO_DIR = BASE_DIR / "evidencia" / "20260508" / "20260508_222512" / "audio"
+AUDIO_DIR = BASE_DIR / "evidencia" / "audio"
 
 def load_inventario():
     """Carga el inventario maestro desde CSV"""
@@ -22,38 +21,10 @@ def load_inventario():
         return pd.DataFrame()
 
     df = pd.read_csv(INVENTARIO_CSV)
-    # Convertir fecha a formato legible
     df['fecha_hora'] = pd.to_datetime(df['fecha_hora'])
     df['fecha_formateada'] = df['fecha_hora'].dt.strftime('%Y-%m-%d %H:%M:%S')
     df['es_perturbador_str'] = df['es_perturbador'].apply(lambda x: '🔥 SÍ' if x else 'No')
     return df
-
-def filtrar_eventos(df, filtro_fecha, filtro_db_min, filtro_db_max, filtro_ml_min, solo_perturbadores):
-    """Filtra eventos según criterios"""
-    if df.empty:
-        return pd.DataFrame()
-
-    resultado = df.copy()
-
-    if filtro_fecha:
-        resultado = resultado[resultado['fecha_hora'].astype(str).str.contains(filtro_fecha)]
-
-    if filtro_db_min is not None:
-        resultado = resultado[resultado['db_rms'] >= filtro_db_min]
-
-    if filtro_db_max is not None:
-        resultado = resultado[resultado['db_rms'] <= filtro_db_max]
-
-    if filtro_ml_min is not None:
-        resultado = resultado[resultado['probabilidad_ml'] >= filtro_ml_min]
-
-    if solo_perturbadores:
-        resultado = resultado[resultado['es_perturbador'] == True]
-
-    # Ordenar por fecha (más reciente primero)
-    resultado = resultado.sort_values('fecha_hora', ascending=False)
-
-    return resultado
 
 def verificar_hash_audio(nombre_archivo):
     """Verifica el hash SHA-256 de un archivo de audio"""
@@ -62,15 +33,12 @@ def verificar_hash_audio(nombre_archivo):
     if not archivo_path.exists():
         return f"❌ Archivo no encontrado: {nombre_archivo}"
 
-    # Calcular hash
     sha256_hash = hashlib.sha256()
     with open(archivo_path, "rb") as f:
         for chunk in iter(lambda: f.read(4096), b""):
             sha256_hash.update(chunk)
 
     hash_calculado = sha256_hash.hexdigest()
-
-    # Buscar en inventario
     df = load_inventario()
     registro = df[df['archivo_audio'] == nombre_archivo]
 
@@ -99,7 +67,6 @@ def verificar_cadena_completa():
         hash_contenido = row.get('hash_audio', '')
         hash_cadena_registrado = row.get('hash_cadena', '')
 
-        # Calcular hash cadena esperado
         hash_cadena_esperado = hashlib.sha256((hash_anterior + hash_contenido).encode()).hexdigest()
 
         if hash_cadena_esperado != hash_cadena_registrado:
@@ -112,183 +79,161 @@ def verificar_cadena_completa():
     else:
         return f"✅ **CADENA ÍNTEGRA**\n\n{verificados} eventos verificados correctamente.\n\nLa cadena de custodia es inmutable y todos los hashes coinciden."
 
-def crear_tabla_eventos(df):
-    """Crea DataFrame formateado para visualización"""
+def crear_tabla(df):
+    """Crea tabla para visualización"""
     if df.empty:
         return pd.DataFrame()
 
-    columnas_mostrar = [
+    resultado = df[[
         'numero_registro',
         'fecha_formateada',
         'archivo_audio',
         'probabilidad_ml',
         'db_rms',
-        'es_perturbador_str',
-        'hash_audio'
-    ]
+        'es_perturbador_str'
+    ]].copy()
 
-    resultado = df[columnas_mostrar].copy()
-    resultado.columns = ['EVT', 'Fecha/Hora', 'Archivo', 'ML Prob', 'dB RMS', 'Perturbador', 'Hash SHA-256']
-
-    # Formatear valores
+    resultado.columns = ['EVT', 'Fecha/Hora', 'Archivo', 'ML Prob', 'dB RMS', 'Perturbador']
     resultado['ML Prob'] = resultado['ML Prob'].apply(lambda x: f"{x:.3f}")
     resultado['dB RMS'] = resultado['dB RMS'].apply(lambda x: f"{x:+.1f}")
 
     return resultado
 
-def obtener_info_evento(numero_registro):
-    """Obtiene información detallada de un evento"""
+def obtener_detalle(numero_registro):
+    """Obtiene audio, gráfica e info de un evento"""
     df = load_inventario()
 
     if df.empty:
-        return "No hay datos disponibles"
+        return None, None, "No hay datos"
 
     evento = df[df['numero_registro'] == numero_registro]
 
     if evento.empty:
-        return f"Evento EVT{numero_registro} no encontrado"
+        return None, None, f"EVT{numero_registro} no encontrado"
 
     row = evento.iloc[0]
 
-    # Construir audio path
     audio_path = AUDIO_DIR / row['archivo_audio']
     png_path = AUDIO_DIR / row['archivo_audio'].replace('.wav', '.png')
 
     info = f"""
-### 📋 Información del Evento #{numero_registro}
+### 📋 EVT{numero_registro:04d}
 
 | Campo | Valor |
 |-------|-------|
-| **Número** | EVT{numero_registro:04d} |
 | **Fecha/Hora** | {row['fecha_hora']} |
-| **Probabilidad ML** | {row['probabilidad_ml']:.4f} ({row['probabilidad_ml']*100:.2f}%) |
-| **Intensidad (dB)** | {row['db_rms']:+.2f} dB |
-| **Perturbador** | {'🔥 SÍ' if row['es_perturbador'] else 'No'} |
-| **Chunks en secuencia** | {row.get('secuencia_chunks', 'N/A')} |
+| **Probabilidad ML** | {row['probabilidad_ml']:.4f} ({row['probabilidad_ml']*100:.1f}%) |
+| **Intensidad** | {row['db_rms']:+.2f} dB |
+| **Perturbador** | {row['es_perturbador_str']} |
 | **Hash Audio** | `{row['hash_audio']}` |
 | **Hash Cadena** | `{row['hash_cadena']}` |
+
+**Verificar este archivo:**
 """
 
-    return info, str(audio_path) if audio_path.exists() else None, str(png_path) if png_path.exists() else None
+    return str(audio_path) if audio_path.exists() else None, str(png_path) if png_path.exists() else None, info
 
-# Interfaz Gradio
+# Interfaz
 def crear_interfaz():
     df = load_inventario()
 
-    with gr.Blocks(title="Monitor Forense v7.8 - Evidencia Pública", theme=gr.themes.Soft()) as app:
+    # Ordenar cronológicamente
+    if not df.empty:
+        df = df.sort_values('fecha_hora', ascending=True)
+
+    with gr.Blocks(title="Monitor Forense v7.8", theme=gr.themes.Soft()) as app:
         gr.Markdown("""
         # 🔍 Monitor Forense v7.8 - Evidencia Pública de Perturbación Acústica
 
         **Sistema de Monitoreo Acústico con Cadena de Custodia Inmutable**
 
-        Este portal muestra la evidencia técnica recolectada por el sistema de monitoreo forense v7.8,
-        operado por **Camilo Eduardo González Guerrero** desde su domicilio en Colombia.
+        **Orquestador:** Camilo Eduardo González Guerrero | **Correo:** auramla17@gmail.com
+        **Dispositivo:** Android con UserLand (Linux en móvil) | **Ubicación:** Interior del domicilio
 
-        **Características:**
-        - 🔗 Cadena de custodia SHA-256 verificable
-        - 📊 365 features de Machine Learning (F1=0.7349)
-        - 🎯 Captura del silbato MÁS FUERTE (no el primero)
-        - 📅 Orden cronológico forense
+        **Modelo ML:** Random Forest (F1=0.7349) | **Features:** 365 dimensiones | **Corpus:** 88 positivos + 765 negativos
+
+        Certificado completo: https://github.com/camilo64317/detector_silb/blob/main/CERTIFICADO_FORENSE_V7.8.md
         """)
 
-        # Pestañas
-        with gr.Tabs():
-            # Pestaña 1: Tabla de Eventos
-            with gr.TabItem("📊 Tabla de Eventos"):
-                gr.Markdown("### Explore y filtre todos los eventos capturados")
+        with gr.Row():
+            # Columna izquierda: Verificaciones
+            with gr.Column(scale=1, min_width=300):
+                gr.Markdown("### 🔐 Verificar Integridad")
 
-                with gr.Row():
-                    with gr.Column(scale=1):
-                        gr.Markdown("#### Filtros")
-                        filtro_fecha = gr.Textbox(label="Buscar por fecha (YYYY-MM-DD)", placeholder="2026-05-08")
-                        filtro_db_min = gr.Slider(minimum=-70, maximum=20, value=-60, step=1, label="dB Mínimo")
-                        filtro_db_max = gr.Slider(minimum=-70, maximum=20, value=20, step=1, label="dB Máximo")
-                        filtro_ml_min = gr.Slider(minimum=0, maximum=1, value=0, step=0.05, label="Probabilidad ML Mínima")
-                        solo_perturbadores = gr.Checkbox(label="Solo eventos perturbadores (dB > -40)", value=False)
-                        btn_filtrar = gr.Button("🔍 Aplicar Filtros", variant="primary")
+                gr.Markdown("**Hash Individual**")
+                selector_archivo = gr.Dropdown(
+                    label="Seleccionar archivo",
+                    choices=sorted(load_inventario()['archivo_audio'].tolist()) if not load_inventario().empty else [],
+                    interactive=True
+                )
+                btn_verificar = gr.Button("Verificar Hash", variant="primary")
+                resultado_hash = gr.Textbox(label="Resultado", lines=6)
 
-                    with gr.Column(scale=2):
-                        tabla_output = gr.Dataframe(
-                            label="Eventos Capturados",
-                            interactive=False,
-                            wrap=True
-                        )
-
-                btn_filtrar.click(
-                    fn=lambda f, dbmin, dbmax, mlmin, solo: crear_tabla_eventos(
-                        filtrar_eventos(load_inventario(), f, dbmin, dbmax, mlmin, solo)
-                    ),
-                    inputs=[filtro_fecha, filtro_db_min, filtro_db_max, filtro_ml_min, solo_perturbadores],
-                    outputs=[tabla_output]
+                btn_verificar.click(
+                    fn=verificar_hash_audio,
+                    inputs=[selector_archivo],
+                    outputs=[resultado_hash]
                 )
 
-            # Pestaña 2: Verificador de Integridad
-            with gr.TabItem("🔐 Verificador de Integridad"):
-                gr.Markdown("### Verifique la integridad de la evidencia")
+                gr.Markdown("---")
+                gr.Markdown("**Cadena de Custodia**")
+                btn_cadena = gr.Button("Verificar Toda la Cadena", variant="secondary")
+                resultado_cadena = gr.Textbox(label="Resultado", lines=6)
 
-                with gr.Row():
-                    with gr.Column():
-                        gr.Markdown("#### Verificar Hash de Audio")
-                        selector_archivo = gr.Dropdown(
-                            label="Seleccionar archivo de audio",
-                            choices=sorted(load_inventario()['archivo_audio'].tolist()) if not load_inventario().empty else [],
-                            interactive=True
-                        )
-                        btn_verificar = gr.Button("Verificar Hash", variant="primary")
-                        resultado_hash = gr.Textbox(label="Resultado de Verificación", lines=10)
+                btn_cadena.click(
+                    fn=verificar_cadena_completa,
+                    outputs=[resultado_cadena]
+                )
 
-                        btn_verificar.click(
-                            fn=verificar_hash_audio,
-                            inputs=[selector_archivo],
-                            outputs=[resultado_hash]
-                        )
+            # Columna centro: Tabla de eventos
+            with gr.Column(scale=2, min_width=500):
+                gr.Markdown("### 📊 Eventos (orden cronológico)")
+                tabla_output = gr.Dataframe(
+                    label="Eventos Capturados",
+                    interactive=True,  # Permitir selección
+                    wrap=True
+                )
 
-                    with gr.Column():
-                        gr.Markdown("#### Verificar Cadena Completa")
-                        btn_cadena = gr.Button("Verificar Toda la Cadena", variant="secondary")
-                        resultado_cadena = gr.Textbox(label="Resultado Cadena de Custodia", lines=10)
+            # Columna derecha: Audio y espectrograma
+            with gr.Column(scale=1, min_width=400):
+                gr.Markdown("### 🎵 Detalle del Evento")
 
-                        btn_cadena.click(
-                            fn=verificar_cadena_completa,
-                            outputs=[resultado_cadena]
-                        )
+                selector_evt = gr.Dropdown(
+                    label="Seleccionar evento",
+                    choices=[],
+                    interactive=True
+                )
 
-            # Pestaña 3: Certificado
-            with gr.TabItem("📜 Certificado"):
-                gr.Markdown("""
-                ### Certificado Forense V7.8
-
-                **Orquestador:** Camilo Eduardo González Guerrero
-                **Correo:** auramla17@gmail.com
-                **Dispositivo:** Android con UserLand (Linux en móvil)
-                **Ubicación:** Interior del domicilio del orquestador
-
-                Para consultar el certificado completo, visite:
-                https://github.com/camilo64317/detector_silb/blob/main/CERTIFICADO_FORENSE_V7.8.md
-                """)
-
-                gr.Markdown("""
-                #### Especificaciones Técnicas
-
-                | Parámetro | Valor |
-                |-----------|-------|
-                | **Modelo ML** | Random Forest (F1=0.7349) |
-                | **Features** | 365 dimensiones |
-                | **Corpus** | 88 positivos + 765 negativos |
-                | **Umbral EVT** | ≥ 0.35 probabilidad |
-                | **Frecuencia** | 44100 Hz |
-                | **Cadena** | SHA-256 encadenado |
-                """)
+                audio_player = gr.Audio(label="Reproducir audio")
+                spectrogram = gr.Image(label="Espectrograma")
+                detalle_info = gr.Markdown()
 
         # Footer
         gr.Markdown("""
         ---
-        **Última actualización:** 9 de mayo de 2026
         **Repositorio:** https://github.com/camilo64317/detector_silb
-        **Hugging Face Space:** https://huggingface.co/spaces/camilo64317/monitor-forense
+        **Hugging Face Space:** https://huggingface.co/spaces/camilo64317/forense
         """)
 
-    return app
+        # Cargar datos iniciales
+        if not df.empty:
+            tabla_df = crear_tabla(df.copy())
+            tabla_output.value = tabla_df
+            evt_nums = sorted(df['numero_registro'].tolist())
+            selector_evt.choices = evt_nums
+            selector_evt.value = evt_nums[-1] if evt_nums else None
+            # Cargar el último evento por defecto
+            audio_path, png_path, info = obtener_detalle(evt_nums[-1])
+            audio_player.value = audio_path
+            spectrogram.value = png_path
+            detalle_info.value = info
+
+        # Conectar selección de evento con panel derecho
+        selector_evt.change(
+            fn=obtener_detalle,
+            inputs=[selector_evt],
+            outputs=[audio_player, spectrogram, detalle_info]
+        )
 
 if __name__ == "__main__":
     app = crear_interfaz()
