@@ -24,7 +24,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.7_PERSISTENCIA_CADENA_DB_MAX_REALS_88POS_765NEG_F1_7349"
+VERSION = "7.8_ORDEN_CRONOLOGICO_PITOS_FORENSE_88POS_765NEG_F1_7349"
 BASE = Path.home() / "sonido-monitor"
 EVIDENCIA = BASE / "evidencia"
 INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
@@ -594,8 +594,8 @@ def main():
                     ts_fuerte = mas_fuerte[2]
                     log(f"[DEBUG] mas_fuerte: ts={ts_fuerte}, prob={prob_max:.3f}, dB={db_max:+.1f} (de {len(pitos)} pitos)")
 
-                    # Ordenar pitos por probabilidad para el reporte
-                    pitos.sort(key=lambda x: x[0], reverse=True)  # Ordenar por probabilidad
+                    # Ordenar pitos por timestamp para el reporte (orden cronológico forense)
+                    pitos.sort(key=lambda x: x[2])  # Ordenar por timestamp (índice 2)
 
                     # Concatenar TODOS los chunks de la secuencia
                     evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
