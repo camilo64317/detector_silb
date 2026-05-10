@@ -78,28 +78,8 @@ def verificar_cadena_completa():
     else:
         return f"✅ **CADENA ÍNTEGRA**\n\n{verificados} eventos verificados correctamente.\n\nLa cadena de custodia es inmutable y todos los hashes coinciden."
 
-def crear_tabla(df):
-    """Crea tabla para visualización"""
-    if df.empty:
-        return pd.DataFrame()
-
-    resultado = df[[
-        'numero_registro',
-        'fecha_formateada',
-        'archivo_audio',
-        'probabilidad_ml',
-        'db_rms',
-        'es_perturbador_str'
-    ]].copy()
-
-    resultado.columns = ['EVT', 'Fecha/Hora', 'Archivo', 'ML Prob', 'dB RMS', 'Perturbador']
-    resultado['ML Prob'] = resultado['ML Prob'].apply(lambda x: f"{x:.3f}")
-    resultado['dB RMS'] = resultado['dB RMS'].apply(lambda x: f"{x:+.1f}")
-
-    return resultado
-
 def obtener_info(numero_registro):
-    """Obtiene info de un evento para el panel izquierdo"""
+    """Obtiene info de un evento para el panel de hash"""
     df = load_inventario()
 
     if df.empty:
@@ -128,57 +108,38 @@ def obtener_info(numero_registro):
 
 ---
 
-**Hash Audio:**
-```
-{row['hash_audio']}
-```
+**Hash Audio:** `{row['hash_audio']}`
 
-**Hash Cadena:**
-```
-{row['hash_cadena']}
-```
+**Hash Cadena:** `{row['hash_cadena']}`
 """
     return info, archivo
 
-def obtener_detalle(numero_registro):
-    """Obtiene audio y gráfica de un evento"""
-    df = load_inventario()
-
+def crear_tabla(df):
+    """Crea tabla para visualización con columnas de espectrograma y audio"""
     if df.empty:
-        return None, None, "No hay datos"
+        return pd.DataFrame()
 
-    evento = df[df['numero_registro'] == numero_registro]
+    df = df.sort_values('fecha_hora', ascending=True)
 
-    if evento.empty:
-        return None, None, f"EVT{numero_registro} no encontrado"
+    # Crear columnas para la tabla
+    resultado = pd.DataFrame()
+    resultado['EVT'] = df['numero_registro'].astype(int)
+    resultado['Fecha/Hora'] = df['fecha_formateada']
+    resultado['ML Prob'] = df['probabilidad_ml'].apply(lambda x: f"{x:.3f}")
+    resultado['dB RMS'] = df['db_rms'].apply(lambda x: f"{x:+.1f}")
+    resultado['Perturbador'] = df['es_perturbador_str']
 
-    row = evento.iloc[0]
+    # Columna con ruta del espectrograma (se mostrará como imagen)
+    resultado['Espectrograma'] = df['archivo_audio'].apply(
+        lambda x: str(AUDIO_DIR / x.replace('.wav', '.png'))
+    )
 
-    audio_path = AUDIO_DIR / row['archivo_audio']
-    png_path = AUDIO_DIR / row['archivo_audio'].replace('.wav', '.png')
+    # Columna con ruta del audio (se mostrará como reproductor)
+    resultado['Audio'] = df['archivo_audio'].apply(
+        lambda x: str(AUDIO_DIR / x)
+    )
 
-    info = f"""
-### 📋 EVT{numero_registro:04d}
-
-| Campo | Valor |
-|-------|-------|
-| **Fecha/Hora** | {row['fecha_hora'].strftime('%Y-%m-%d %H:%M:%S')} |
-| **Probabilidad ML** | {row['probabilidad_ml']:.4f} ({row['probabilidad_ml']*100:.1f}%) |
-| **Intensidad** | {row['db_rms']:+.2f} dB |
-| **Perturbador** | {row['es_perturbador_str']} |
-
----
-
-### 🎵 Audio y Espectrograma
-"""
-
-    return str(audio_path) if audio_path.exists() else None, str(png_path) if png_path.exists() else None, info
-
-def seleccionarEvento(evt_num):
-    """Actualiza ambos paneles al seleccionar un evento"""
-    info_izq, archivo = obtener_info(evt_num)
-    audio, png, info_der = obtener_detalle(evt_num)
-    return info_izq, archivo, audio, png, info_der
+    return resultado
 
 # Interfaz
 def crear_interfaz():
@@ -188,7 +149,7 @@ def crear_interfaz():
     if not df.empty:
         df = df.sort_values('fecha_hora', ascending=True)
 
-    with gr.Blocks(title="Monitor Forense v7.8", theme=gr.themes.Soft()) as app:
+    with gr.Blocks(title="Monitor Forense v7.8") as app:
         gr.Markdown("""
         # 🔍 Monitor Forense v7.8 - Evidencia Pública de Perturbación Acústica
 
@@ -202,66 +163,32 @@ def crear_interfaz():
         Certificado: https://github.com/camilo64317/detector_silb/blob/main/CERTIFICADO_FORENSE_V7.8.md
         """)
 
-        # Panel superior: Verificaciones rápidas
+        # Botones de verificación
         with gr.Row():
             with gr.Column(scale=1):
-                btn_cadena = gr.Button("🔗 Verificar Toda la Cadena de Custodia", variant="secondary")
-                resultado_cadena = gr.Textbox(label="Resultado Cadena", lines=4, interactive=False)
-
-                btn_cadena.click(
-                    fn=verificar_cadena_completa,
-                    outputs=[resultado_cadena]
-                )
+                btn_cadena = gr.Button("🔗 Verificar Cadena de Custodia Completa", variant="secondary")
+                resultado_cadena = gr.Textbox(label="Resultado", lines=4, interactive=False)
+                btn_cadena.click(fn=verificar_cadena_completa, outputs=[resultado_cadena])
 
             with gr.Column(scale=1):
                 selector_archivo = gr.Dropdown(
-                    label="Seleccionar archivo para verificar hash",
+                    label="O verificar hash individual:",
                     choices=sorted(load_inventario()['archivo_audio'].tolist()) if not load_inventario().empty else []
                 )
-                btn_verificar = gr.Button("🔐 Verificar Hash Individual", variant="secondary")
-                resultado_hash = gr.Textbox(label="Resultado Hash", lines=4, interactive=False)
+                with gr.Row():
+                    btn_verificar = gr.Button("🔐 Verificar", variant="secondary", size="sm")
+                    resultado_hash = gr.Textbox(label="", lines=3, interactive=False, show_label=False)
+                btn_verificar.click(fn=verificar_hash_audio, inputs=[selector_archivo], outputs=[resultado_hash])
 
-                btn_verificar.click(
-                    fn=verificar_hash_audio,
-                    inputs=[selector_archivo],
-                    outputs=[resultado_hash]
-                )
+        # Tabla con espectrograma y audio
+        gr.Markdown("## 📊 Eventos en Orden Cronológico")
 
-        # Tabla central de eventos
-        gr.Markdown("## 📊 Eventos Registrados (orden cronológico)")
-        tabla_output = gr.Dataframe(
-            value=crear_tabla(df.copy()) if not df.empty else pd.DataFrame(),
-            label="Eventos Capturados",
+        tabla_df = crear_tabla(df.copy()) if not df.empty else pd.DataFrame()
+
+        gr.Dataframe(
+            value=tabla_df,
             interactive=False,
             wrap=True
-        )
-
-        # Paneles inferiores
-        gr.Markdown("## 🔎 Detalle del Evento")
-        gr.Markdown("*Seleccione un evento de la tabla para ver los detalles*")
-
-        selector_evt = gr.Dropdown(
-            label="O seleccione por número:",
-            choices=sorted(df['numero_registro'].tolist()) if not df.empty else [],
-            interactive=True
-        )
-
-        with gr.Row():
-            # Panel izquierdo: Info y hash
-            with gr.Column(scale=1):
-                panel_izq_info = gr.Markdown("*Seleccione un evento*")
-
-            # Panel derecho: Audio y espectrograma
-            with gr.Column(scale=1):
-                panel_der_audio = gr.Audio(label="Reproducir audio")
-                panel_der_spectrogram = gr.Image(label="Espectrograma")
-                panel_der_info = gr.Markdown()
-
-        # Conectar dropdown con paneles
-        selector_evt.change(
-            fn=seleccionarEvento,
-            inputs=[selector_evt],
-            outputs=[panel_izq_info, selector_archivo, panel_der_audio, panel_der_spectrogram, panel_der_info]
         )
 
         # Footer
@@ -275,4 +202,4 @@ def crear_interfaz():
 
 if __name__ == "__main__":
     app = crear_interfaz()
-    app.launch(server_name="0.0.0.0", server_port=7860)
+    app.launch(server_name="0.0.0.0", server_port=7860, theme=gr.themes.Soft())
