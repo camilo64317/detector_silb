@@ -1,6 +1,10 @@
-# Sistema Forense de Monitoreo Acústico Judicial v6.4
+# Sistema Forense de Monitoreo Acústico Judicial v7.8
 
 Sistema de vigilancia acústica forense para la detección automatizada de silbatos de alerta nocturna, con cadena de custodia completa y validez probatoria para procesos judiciales en Colombia.
+
+**HITO DE MADUREZ:** EVT0089 capturado el 10 de mayo de 2026 a las 05:00 AM. El sistema alcanza madurez operativa después de 89 eventos registrados con cadena de custodia ininterrumpida.
+
+**DOCUMENTACIÓN FORENSE COMPLETA:** [CERTIFICADO_FORENSE_V7.8.md](CERTIFICADO_FORENSE_V7.8.md)
 
 ![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)

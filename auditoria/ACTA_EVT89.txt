@@ -1,0 +1,95 @@
+================================================================================
+ACTA DE INCIDENTE - EVT0089 MADUREZ DEL SISTEMA
+================================================================================
+
+FECHA DEL INCIDENTE: 2026-05-10
+HORA DEL INCIDENTE: 02:44 - 05:00 AM (UTC-5 Bogotá)
+TIPO: Ejecución simultánea de múltiples instancias
+
+================================================================================
+RESUMEN EJECUTIVO
+================================================================================
+
+Durante la madrugada del 10 de mayo de 2026, dos instancias del monitor
+forense se ejecutaron simultáneamente debido a reinicio del dispositivo
+móvil sin terminación adecuada de procesos previos.
+
+Esto resultó en duplicación de registros EVT79-EVT89 en el inventario
+maestro, donde cada evento fue capturado dos veces con números idénticos.
+
+================================================================================
+CRONOLOGÍA
+================================================================================
+
+02:44:35 AM - EVT0079 capturado (instancia 1)
+02:44:47 AM - EVT0079 capturado (instancia 2 - DUPLICADO)
+02:45:20 AM - EVT0080 capturado (instancia 1)
+02:45:08 AM - EVT0080 capturado (instancia 2 - DUPLICADO)
+...
+05:00:04 AM - EVT0089 capturado (instancia 1) ← MADUREZ ALCANZADA
+05:00:06 AM - EVT0089 capturado (instancia 2 - DUPLICADO)
+
+================================================================================
+EVENTOS AFECTADOS (DUPLICADOS)
+================================================================================
+
+| EVT  | Timestamp Instancia 1      | Timestamp Instancia 2      |
+|------|----------------------------|----------------------------|
+| 0079 | 2026-05-10T02:44:49-0500   | 2026-05-10T02:45:02-0500   |
+| 0080 | 2026-05-10T02:45:33-0500   | 2026-05-10T02:45:34-0500   |
+| 0081 | 2026-05-10T02:46:14-0500   | 2026-05-10T02:46:21-0500   |
+| 0082 | 2026-05-10T02:46:47-0500   | 2026-05-10T02:46:47-0500   |
+| 0083 | 2026-05-10T03:56:55-0500   | 2026-05-10T03:57:38-0500   |
+| 0084 | 2026-05-10T03:57:27-0500   | 2026-05-10T03:58:09-0500   |
+| 0085 | 2026-05-10T03:57:53-0500   | 2026-05-10T04:40:07-0500   |
+| 0086 | 2026-05-10T04:40:08-0500   | 2026-05-10T04:40:53-0500   |
+| 0087 | 2026-05-10T04:41:08-0500   | 2026-05-10T04:41:19-0500   |
+| 0088 | 2026-05-10T04:41:49-0500   | 2026-05-10T04:41:49-0500   |
+| 0089 | 2026-05-10T05:00:04-0500   | 2026-05-10T05:00:06-0500   |
+
+================================================================================
+DECISIÓN TÉCNICA
+================================================================================
+
+Se decide PRESERVAR AMBOS REGISTROS de cada evento duplicado por las
+siguientes razones:
+
+1. CARÁCTER EXPERIMENTAL: El sistema se encuentra en fase de pruebas
+   hasta EVT0089 inclusive.
+
+2. NO HAY AFECTACIÓN JUDICIAL: Ningún evento hasta EVT0089 ha sido
+   presentado como evidencia en proceso judicial alguno.
+
+3. DOCUMENTACIÓN COMPLETA: Este acta documenta el incidente para
+   trazabilidad futura.
+
+4. MADUREZ DEL SISTEMA: EVT0089 marca el hito de madurez operativa.
+   A partir de este evento, el sistema entra en producción con
+   protocolos reforzados de prevención de duplicación.
+
+================================================================================
+INTEGRIDAD DE CADENA DE CUSTODIA
+================================================================================
+
+La cadena de custodia de eventos EVT0001-EVT0078 permanece INTACTA.
+Los eventos EVT0079-EVT0089 se documentan como resultado de pruebas
+sin validez probatoria judicial hasta nueva certificación.
+
+================================================================================
+LECCIONES APRENDIDAS
+================================================================================
+
+1. Implementar bloqueo por archivo PID para prevenir múltiples instancias
+2. Verificar procesos activos antes de iniciar el monitor
+3. Incorporar validación de unicidad de número EVT en tiempo de ejecución
+
+================================================================================
+FIRMAS DIGITALES
+================================================================================
+
+Este documento será firmado digitalmente con clave GPG RSA-4096 del sistema.
+Hash SHA-256 de este acta: [PENDIENTE DESPUÉS DE GENERACIÓN]
+
+================================================================================
+FIN DEL DOCUMENTO
+================================================================================
