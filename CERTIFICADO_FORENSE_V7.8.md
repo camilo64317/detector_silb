@@ -104,25 +104,26 @@ El sistema opera de la siguiente manera:
 
 El sistema ha evolucionado en dos fases distintas:
 
-**FASE I - Calibración (26 de abril - 8 de mayo de 2026)**
+**FASE I - Calibración y Pruebas (26 de abril - 10 de mayo de 2026)**
 
 | Característica | Estado |
 |---------------|--------|
-| Período | EVT0001 hasta EVT057 |
-| Precisión | En desarrollo |
-| Cadena de custodia | Implementada parcialmente |
-| Orden de reporte | Por intensidad (no cronológico) |
+| Período | EVT0001 hasta EVT0089 |
+| Precisión | En desarrollo hasta EVT0078, madurez en EVT0089 |
+| Cadena de custodia | Implementada completamente desde EVT0001 |
+| Orden de reporte | Por intensidad (no cronológico) hasta EVT0078 |
 
 **Limitaciones de la Fase I:**
 - El orden de los pitos dentro de un evento no correspondía al orden temporal de ocurrencia;
 - El valor de intensidad máxima podía incluir fragmentos no relevantes;
 - El contador de eventos podía reiniciarse al reiniciar el sistema.
+- **Incidente EVT0079-EVT0089**: Duplicación por ejecución simultánea de dos instancias (ver ACTA_EVT89.txt)
 
-**FASE II - Sistema Blindado (desde 8 de mayo de 2026, 22:39:45)**
+**FASE II - Sistema Blindado en Producción (desde 10 de mayo de 2026, post-EVT0089)**
 
 | Característica | Estado |
 |---------------|--------|
-| Período | Desde EVT058 en adelante |
+| Período | Desde EVT0090 en adelante |
 | Precisión | Completa (v7.8) |
 | Cadena de custodia | Inmutable con persistencia |
 | Orden de reporte | Cronológico forense |
@@ -131,7 +132,8 @@ El sistema ha evolucionado en dos fases distintas:
 - Los pitos se reportan en el orden exacto en que ocurrieron (ordenado por timestamp);
 - La intensidad máxima se calcula únicamente sobre los pitos reales (probabilidad ≥ 0.20);
 - El estado de la cadena de custodia se persiste en disco después de cada evento;
-- El contador de eventos no se reinicia, garantizando continuidad absoluta.
+- El contador de eventos no se reinicia, garantizando continuidad absoluta;
+- Bloqueo por archivo PID previene ejecución de múltiples instancias simultáneas.
 
 ---
 
@@ -152,15 +154,15 @@ Donde:
 
 ### ARTÍCULO 7. EJEMPLO DE VERIFICACIÓN
 
-Para el evento EVT058, capturado el 8 de mayo de 2026 a las 22:39:45:
+Para el evento EVT0089, capturado el 10 de mayo de 2026 a las 05:00:04 (HITO DE MADUREZ):
 
 | Campo | Valor |
 |-------|-------|
-| Archivo | EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav |
-| Tamaño del archivo | 723,480 bytes (723 KB) |
-| Hash del contenido (SHA-256) | 44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9 |
-| Hash cadena anterior (EVT057) | 5e18b3824c0f1df37ecd2cfaaf0c43a190062a9e8010a6b67f537270e5fcc787 |
-| **Hash cadena resultante** | **ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf41c521** |
+| Archivo | EVT0089_045953_ML0.463_dB-50.1_SEQ8ch_PITOS1.wav |
+| Tamaño del archivo | Verificar en sistema de archivos |
+| Hash del contenido (SHA-256) | 4af554b13b117a84d087fef3b01f567ef53f9236738b73d11d2c9ea418336c16 |
+| Hash cadena anterior (EVT0088) | d87b7791c4deccc2d5e37f82e860ad2ef92c541d69b1df08e2c149c7bd8d6c03 |
+| **Hash cadena resultante** | **76c52191964b7651d0aa67eefaab0f66333fdd69a96050b789b1a3db6ce1f824** |
 
 ### ARTÍCULO 7.1. VERIFICACIÓN DEL HASH SHA-256 DEL ARCHIVO FÍSICO
 
@@ -168,23 +170,23 @@ Cualquier persona puede verificar que el hash registrado corresponde al archivo 
 
 **En sistema Linux/Unix:**
 ```bash
-sha256sum evidencia/20260508/20260508_222512/audio/EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav
+sha256sum evidencia/20260510/20260510_045953/audio/EVT0089_045953_ML0.463_dB-50.1_SEQ8ch_PITOS1.wav
 ```
 
 **Resultado esperado:**
 ```
-44153716c2c80811f703382cca09805f9441430c769f60db224cf1bad022aca9  EVT0058_223933_ML0.733_dB-28.4_SEQ8ch_PITOS1.wav
+4af554b13b117a84d087fef3b01f567ef53f9236738b73d11d2c9ea418336c16  EVT0089_045953_ML0.463_dB-50.1_SEQ8ch_PITOS1.wav
 ```
 
 **En Android con UserLand:**
 ```bash
 cd ~/sonido-monitor
-sha256sum evidencia/20260508/20260508_222512/audio/EVT0058_*.wav
+sha256sum evidencia/20260510/20260510_045953/audio/EVT0089_*.wav
 ```
 
 **En Windows (PowerShell):**
 ```powershell
-Get-FileHash -Path "evidencia\20260508\20260508_222512\audio\EVT0058_*.wav" -Algorithm SHA256
+Get-FileHash -Path "evidencia\20260510\20260510_045953\audio\EVT0089_*.wav" -Algorithm SHA256
 ```
 
 Si el hash calculado **no coincide** con el registrado en este certificado, el archivo ha sido manipulado.
@@ -277,11 +279,11 @@ Este archivo CSV contiene las siguientes columnas:
 
 | Métrica | Valor |
 |---------|-------|
-| **Total de eventos** | 146 registros |
-| **Período cubierto** | 26 de abril - 8 de mayo de 2026 |
-| **Último evento** | EVT058 (2026-05-08T22:39:45-0500) |
-| **Eventos de Fase I** | EVT0001 - EVT057 |
-| **Eventos de Fase II** | EVT058 en adelante |
+| **Total de eventos** | 89 registros (fase de madurez) |
+| **Período cubierto** | 26 de abril - 10 de mayo de 2026 |
+| **Último evento** | EVT0089 (2026-05-10T05:00:04-0500) - HITO DE MADUREZ |
+| **Eventos de Fase I** | EVT0001 - EVT0089 (calibración y pruebas) |
+| **Eventos de Fase II** | EVT0090 en adelante (producción) |
 | **Integridad de cadena** | ✅ VERIFICADA (últimos 10 eventos) |
 
 ---

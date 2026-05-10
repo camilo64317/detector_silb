@@ -1,0 +1,37 @@
+{
+  "sistema": "MONITOR_FORENSE_v6.4",
+  "version": "6.4_FUNDACIONAL_95POS_388NEG_F1_8006",
+  "hostname": "localhost",
+  "timestamp": "2026-04-30T00:13:57-0500",
+  "ml_prediction": {
+    "is_whistle": true,
+    "prob_silbato": 0.8206183999361683,
+    "prob_ruido": 0.17938160006383183,
+    "confidence": 0.8206183999361683,
+    "score_pos_orig": 0.5,
+    "score_neg_orig": 0.5
+  },
+  "db_previo": -57.196086688907506,
+  "db_trigger": -53.21062097061887,
+  "db_posterior": -55.186786448810466,
+  "delta_db": 3.99,
+  "intensidad": {
+    "db_rms": -54.8,
+    "db_peak": -35.7,
+    "peak_amp": 0.0163,
+    "nivel": "NORMAL",
+    "es_perturbador": false
+  },
+  "cadena": {
+    "numero": 38,
+    "hash_contenido": "fe16efd67903c0ffa87c4c81caeb8450d73891c1e171919ddcc9cc52542db071",
+    "hash_cadena": "68e683367d1910084e2582813ece58f303d7ed02d1ff4745edda0df499164bf4",
+    "hash_anterior": "fbea23c3bb286fa685c10a35be103f9e5ffa7744576fa4a052c25e152f5cea20",
+    "primera_ejecucion": "20260426_222411"
+  },
+  "archivos": {
+    "audio": "EVT0038_001351_ML0.821_dB+4.0.wav",
+    "espectrograma": "EVT0038_001351_ML0.821_dB+4.0.png",
+    "metadata": "EVT0038_001351_ML0.821_dB+4.0.json"
+  }
+}

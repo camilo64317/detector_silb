@@ -1,0 +1,77 @@
+{
+  "sistema": "MONITOR_FORENSE_v7.1_SECUENCIA",
+  "version": "7.6_FIX_DB_MAX_PITOS_REALS_88POS_765NEG_F1_7349",
+  "hostname": "localhost",
+  "timestamp": "2026-05-08T01:59:44-0500",
+  "ml_prediction": {
+    "prob_silbato": 0.4606327324751296,
+    "confidence": 0.709082950722755
+  },
+  "db_previo": -58.43288000944504,
+  "db_trigger": -30.123819143370877,
+  "db_posterior": -57.77934581725124,
+  "delta_db": 28.31,
+  "intensidad": {
+    "db_rms": -40.9,
+    "db_peak": -11.6,
+    "peak_amp": 0.2628,
+    "nivel": "PERTURBACION_MODERADA",
+    "es_perturbador": true
+  },
+  "secuencia": {
+    "chunks_totales": 15,
+    "chunk_fuerte_ts": "015916",
+    "db_max": -30.123819143370877,
+    "prob_max": 0.4606327324751296,
+    "pitos_detectados": 7,
+    "pitos_detalle": [
+      {
+        "prob": 0.670395784616987,
+        "db": -50.039394934305676,
+        "ts": "015924"
+      },
+      {
+        "prob": 0.49875386683123696,
+        "db": -55.09383269005029,
+        "ts": "015931"
+      },
+      {
+        "prob": 0.46502997413549707,
+        "db": -41.90900410538827,
+        "ts": "015914"
+      },
+      {
+        "prob": 0.4606327324751296,
+        "db": -30.123819143370877,
+        "ts": "015916"
+      },
+      {
+        "prob": 0.2567228703631245,
+        "db": -53.94653831532377,
+        "ts": "015921"
+      },
+      {
+        "prob": 0.24476501218257168,
+        "db": -42.729974653238045,
+        "ts": "015919"
+      },
+      {
+        "prob": 0.21055640320445,
+        "db": -54.60174048355101,
+        "ts": "015926"
+      }
+    ]
+  },
+  "cadena": {
+    "numero": 3,
+    "hash_contenido": "0c5549ad2567e1d4d776b413b1e691d187de35ce4936b52748d4189397d55623",
+    "hash_cadena": "3a8586ebbe2c411703c85200c5b43ae07ae25b738008b391ccc6ba0722ad8868",
+    "hash_anterior": "eed2faeca17668ebf58f5ebcade01eab2fb535fd9b0083f807c990ac1ea015d5",
+    "primera_ejecucion": "20260507_233308"
+  },
+  "archivos": {
+    "audio": "EVT0003_015916_ML0.461_dB-30.1_SEQ15ch_PITOS7.wav",
+    "espectrograma": "EVT0003_015916_ML0.461_dB-30.1_SEQ15ch_PITOS7.png",
+    "metadata": "EVT0003_015916_ML0.461_dB-30.1_SEQ15ch_PITOS7.json"
+  }
+}

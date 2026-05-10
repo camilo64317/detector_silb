@@ -1,0 +1,37 @@
+{
+  "sistema": "MONITOR_FORENSE_v6.4",
+  "version": "6.4_FUNDACIONAL_95POS_388NEG_F1_8006",
+  "hostname": "localhost",
+  "timestamp": "2026-04-28T04:02:53-0500",
+  "ml_prediction": {
+    "is_whistle": true,
+    "prob_silbato": 0.6828976358005736,
+    "prob_ruido": 0.3171023641994265,
+    "confidence": 0.6828976358005736,
+    "score_pos_orig": 0.5,
+    "score_neg_orig": 0.5
+  },
+  "db_previo": -56.051526129460115,
+  "db_trigger": -55.32546487954672,
+  "db_posterior": -55.327890031057706,
+  "delta_db": 0.73,
+  "intensidad": {
+    "db_rms": -55.5,
+    "db_peak": -39.4,
+    "peak_amp": 0.0107,
+    "nivel": "NORMAL",
+    "es_perturbador": false
+  },
+  "cadena": {
+    "numero": 17,
+    "hash_contenido": "6dae7d2dbd9295af96a5ddb49aa625ac352b0ff6fe1beee0dfba5d609fe759f1",
+    "hash_cadena": "f125092f16d0579f45779b827a48c12fad60d554f83f2c90906bcd6b52649d23",
+    "hash_anterior": "fd77fd9a0a03d08f87b1a370a7fd15e09f8df43a3c0ed92af9283d83aa04b5a4",
+    "primera_ejecucion": "20260426_222411"
+  },
+  "archivos": {
+    "audio": "EVT0017_040247_ML0.683_dB+0.7.wav",
+    "espectrograma": "EVT0017_040247_ML0.683_dB+0.7.png",
+    "metadata": "EVT0017_040247_ML0.683_dB+0.7.json"
+  }
+}

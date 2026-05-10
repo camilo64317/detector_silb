@@ -87,8 +87,7 @@ LECCIONES APRENDIDAS
 FIRMAS DIGITALES
 ================================================================================
 
-Este documento será firmado digitalmente con clave GPG RSA-4096 del sistema.
-Hash SHA-256 de este acta: [PENDIENTE DESPUÉS DE GENERACIÓN]
+Hash SHA-256 de este acta: 559c6b7c89a506f3e6715923327c5fc879866fef4f76bf87eafa244146112ef0
 
 ================================================================================
 FIN DEL DOCUMENTO

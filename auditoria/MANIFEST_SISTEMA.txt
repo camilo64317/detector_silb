@@ -1,11 +1,20 @@
 # MANIFEST_SISTEMA.txt - Hashes SHA-256 de archivos críticos del sistema
-# Sistema Forense de Monitoreo Acústico Judicial v6.4
-# Generado: 2026-04-26T05:31:50Z
+# Sistema Forense de Monitoreo Acústico Judicial v7.8
+# Generado: 2026-05-10 (Post-EVT0089 Madurez)
 #
 
-0f5f75ceb1d483c3190bb9019efe61e6e6e85dc766eb68753e7b476439848b58 | sistema/monitor_ml.py | sistema/monitor_ml.py
+# Código principal de monitoreo
+42fdf90a8268f7a94e302e846233252fa7d9ceef601eee8acdc1e4efc70f05ce | sistema/monitor_ml.py | sistema/monitor_ml.py
 f1ac7bef229a4e3ebff83d3d3faf68b18509c8b7755e386a88fe7eae2eb45cec | sistema/detector.py | sistema/detector.py
+
+# Modelo ML y features
 3693b27eb9e675579a46e6798679ee8b5debc5f334c87b7e7da972d143791986 | sistema/detector_ml/features_exquisitos.py | sistema/detector_ml/features_exquisitos.py
 b7078039d156e736db263a523ca6df23bb405a685f79d39d12c21f5f4b6ec1ee | sistema/detector_ml/modelo_v6_4_fundacional.pkl | sistema/detector_ml/modelo_v6_4_fundacional.pkl
-2e8bf0a1c20f5f063d5116948838ae990db159304a0bfabfadcac5b7010d1ed7 | auditoria/firma_digital.py | auditoria/firma_digital.py
+
+# Auditoría y verificación forense
+a7d8d9ca677efb9e0729c7283eeae4424985ed0e193293197fe9184af5833356 | auditoria/firma_digital.py | auditoria/firma_digital.py
 ac509de541ec9257c623d9f3859ca3db650c082c07413626c9eddfde4eb74f24 | auditoria/verificar_integridad.py | auditoria/verificar_integridad.py
+c1d2f05f597ee3e6f1c25a41dc2fa701e7d2d9ce809432506c801196e18de359 | auditoria/ACTA_EVT89.txt | auditoria/ACTA_EVT89.txt
+
+# Interfaz web (Hugging Face Spaces)
+cd510cf025b1eff294765379497bddfd38bac9a02e78996370c9d0517439a7c7 | web/app.py | web/app.py

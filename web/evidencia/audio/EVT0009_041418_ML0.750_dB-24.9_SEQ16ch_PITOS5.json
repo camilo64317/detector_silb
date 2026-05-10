@@ -1,0 +1,67 @@
+{
+  "sistema": "MONITOR_FORENSE_v7.1_SECUENCIA",
+  "version": "7.6_FIX_DB_MAX_PITOS_REALS_88POS_765NEG_F1_7349",
+  "hostname": "localhost",
+  "timestamp": "2026-05-08T04:14:46-0500",
+  "ml_prediction": {
+    "prob_silbato": 0.7497881174671105,
+    "confidence": 0.9373940138393475
+  },
+  "db_previo": -57.445007492934685,
+  "db_trigger": -24.917256508495477,
+  "db_posterior": -56.65929787650327,
+  "delta_db": 32.53,
+  "intensidad": {
+    "db_rms": -52.7,
+    "db_peak": -32.0,
+    "peak_amp": 0.0251,
+    "nivel": "NORMAL",
+    "es_perturbador": false
+  },
+  "secuencia": {
+    "chunks_totales": 16,
+    "chunk_fuerte_ts": "041418",
+    "db_max": -24.917256508495477,
+    "prob_max": 0.7497881174671105,
+    "pitos_detectados": 5,
+    "pitos_detalle": [
+      {
+        "prob": 0.7497881174671105,
+        "db": -24.917256508495477,
+        "ts": "041418"
+      },
+      {
+        "prob": 0.7171401116524325,
+        "db": -50.43601425222164,
+        "ts": "041436"
+      },
+      {
+        "prob": 0.28999494266170706,
+        "db": -42.54544258203423,
+        "ts": "041424"
+      },
+      {
+        "prob": 0.2367761840602421,
+        "db": -40.73134428593127,
+        "ts": "041420"
+      },
+      {
+        "prob": 0.2134060787619806,
+        "db": -52.956757130724924,
+        "ts": "041432"
+      }
+    ]
+  },
+  "cadena": {
+    "numero": 9,
+    "hash_contenido": "b8963a8362178a28a0ec3629baa8511bad4093f99b5addd948a928f6e84bb06c",
+    "hash_cadena": "4239535dacfc86a6a8af4975f9ec333d598326227ab322bf6d3a1cb0b54a5013",
+    "hash_anterior": "7abec2ff9b3ce4f030b7d48ddb2a128ccb8b51eddb9c02a71990b52e82ec2b90",
+    "primera_ejecucion": "20260507_233308"
+  },
+  "archivos": {
+    "audio": "EVT0009_041418_ML0.750_dB-24.9_SEQ16ch_PITOS5.wav",
+    "espectrograma": "EVT0009_041418_ML0.750_dB-24.9_SEQ16ch_PITOS5.png",
+    "metadata": "EVT0009_041418_ML0.750_dB-24.9_SEQ16ch_PITOS5.json"
+  }
+}
