@@ -17,4 +17,4 @@ ac509de541ec9257c623d9f3859ca3db650c082c07413626c9eddfde4eb74f24 | auditoria/ver
 c1d2f05f597ee3e6f1c25a41dc2fa701e7d2d9ce809432506c801196e18de359 | auditoria/ACTA_EVT89.txt | auditoria/ACTA_EVT89.txt
 
 # Interfaz web (Hugging Face Spaces)
-cd510cf025b1eff294765379497bddfd38bac9a02e78996370c9d0517439a7c7 | web/app.py | web/app.py
+dd83039665045e43ac1a5d68fe6fa4bd8e2cf42d6debc6d6022e5780a555c61e | web/app.py | web/app.py
