@@ -65,7 +65,7 @@ CADENA_STATE_FILE = DIR_SYS / ".cadena_custodia.json"
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 
 # Configuración Hugging Face Spaces
-HF_TOKEN = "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"
+HF_TOKEN = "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"
 HF_REPO_ID = "camilo64317/forense"
 
 def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
