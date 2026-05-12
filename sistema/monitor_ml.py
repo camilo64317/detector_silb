@@ -115,7 +115,7 @@ def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
         except:
             existing_rows = []
 
-        # Agregar nuevo evento
+        # Agregar nuevo evento (todos los campos del inventario)
         new_row = {
             'numero_registro': inventario_data['numero_registro'],
             'fecha_hora': inventario_data['fecha_hora'],
@@ -131,7 +131,8 @@ def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
             'db_rms': inventario_data['db_rms'],
             'hash_cadena': inventario_data['hash_cadena'],
             'hash_anterior': inventario_data['hash_anterior'],
-            'es_perturbador': inventario_data['es_perturbador']
+            'es_perturbador': inventario_data['es_perturbador'],
+            'secuencia_chunks': inventario_data['secuencia_chunks']
         }
         existing_rows.append(new_row)
 
@@ -687,15 +688,45 @@ def detener_grabadora_continua():
 # =============================================================================
 
 def en_horario_activo():
-    # [AUDITORIA] Horario temporalmente extendido para pruebas de timing
-    # Fecha/Hora modificación: 2026-05-11 18:46:00-05
-    # Razón: Medición de overhead entre chunks (gap de audio)
-    # Responsable: Claude Code v4.7 bajo instrucción de operador
-    return True  # Temporalmente activo 24/7 para diagnóstico
-    # ORIGINAL: return datetime.now(ZoneInfo(TZ_NAME)).hour >= 19 or datetime.now(ZoneInfo(TZ_NAME)).hour < 6
+    # Horario de monitoreo: 19:00 - 06:00 (13 horas)
+    return datetime.now(ZoneInfo(TZ_NAME)).hour >= 19 or datetime.now(ZoneInfo(TZ_NAME)).hour < 6
 
 def main():
     global RUNNING
+
+    # === PROTECCION: Evitar multiples instancias ===
+    PID_FILE = TMP / ".monitor.pid"
+
+    # Verificar si hay instancia previa corriendo
+    if PID_FILE.exists():
+        try:
+            old_pid = int(PID_FILE.read_text().strip())
+            # Verificar si proceso existe (enviar señal 0)
+            os.kill(old_pid, 0)
+            log(f"[ERROR] Monitor ya esta corriendo (PID: {old_pid}). No se inicia.")
+            sys.exit(1)
+        except (ValueError, OSError, ProcessLookupError):
+            # PID invalido o proceso no existe - continuar normal
+            pass
+
+    # Registrar PID actual
+    PID_FILE.write_text(str(os.getpid()))
+
+    # Limpiar archivos continuous viejos para evitar confusion de contadores
+    for old_continuous in TMP.glob("continuous_*.wav"):
+        old_continuous.unlink(missing_ok=True)
+    for old_list in TMP.glob("lst_*.txt"):
+        old_list.unlink(missing_ok=True)
+    log("[OK] Archivos temporales continuous limpiados")
+
+    # Registrar cleanup al salir
+    def cleanup_pid():
+        PID_FILE.unlink(missing_ok=True)
+    import atexit
+    atexit.register(cleanup_pid)
+
+    # ================================================
+
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
