@@ -20,6 +20,10 @@ FIX v8.0.3:
 FIX v8.0.4:
   - Timestamp: Usa hora exacta del silbato (ts_fuerte), no hora de procesamiento
   - Timestamp: Manejo correcto de cruce de medianoche (usa fecha de ayer si aplica)
+
+FIX v8.0.5:
+  - Auto-commit a GitHub después de cada evento (INVENTARIO_MAESTRO.csv)
+  - Commit message descriptivo: EVT{NNNN} + timestamp + dB + pitos
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -1029,6 +1033,24 @@ def main():
                             log(f"[HF] EVT #{num:04d} subido a Hugging Face Space")
                         except Exception as e:
                             log(f"[HF] Error subiendo EVT #{num:04d}: {e}")
+
+                        # FIX v8.0.5: Auto-commit y push a GitHub después de cada evento
+                        try:
+                            subprocess.run(
+                                ["git", "add", "evidencia/INVENTARIO_MAESTRO.csv"],
+                                cwd=BASE, capture_output=True, timeout=10
+                            )
+                            subprocess.run(
+                                ["git", "commit", "-m", f"EVT{num:04d} capturado - {timestamp_real} | {db_max:+.1f}dB | {len(pitos)} pitos"],
+                                cwd=BASE, capture_output=True, timeout=10
+                            )
+                            subprocess.run(
+                                ["git", "push", "origin", "main"],
+                                cwd=BASE, capture_output=True, timeout=30
+                            )
+                            log(f"[GIT] EVT #{num:04d} commiteado y subido a GitHub")
+                        except Exception as e:
+                            log(f"[GIT] Error en commit/push EVT #{num:04d}: {e}")
 
                 # Limpiar chunks de la secuencia (ya fueron guardados/copiados)
                 for chunk_data in secuencia_chunks:
