@@ -5,9 +5,10 @@
 
 **DOCUMENTO:** CTF-2026-001  
 **FECHA DE EMISIÓN:** 9 de mayo de 2026  
+**ÚLTIMA ACTUALIZACIÓN:** 11 de mayo de 2026 (EVT0105)  
 **JURISDICCIÓN:** República de Colombia  
 **NATURALEZA:** Certificación de Integridad de Evidencia Digital  
-**SISTEMA:** Monitor Forense de Audio v7.8  
+**SISTEMA:** Monitor Forense de Audio v8.0.3  
 **ORQUESTADOR:** Camilo Eduardo González Guerrero  
 **CORREO ELECTRÓNICO:** auramla17@gmail.com  
 **DISPOSITIVO DE CAPTURA:** Teléfono móvil Android con entorno UserLand (Linux)  
@@ -138,22 +139,29 @@ El sistema ha evolucionado en dos fases distintas:
 **Incidente de la Fase II:**
 - **EVT0089-EVT0103**: Pérdida de ~556ms entre chunks consecutivos debido a tiempo de procesamiento ML.
 
-**FASE III - Captura Continua 24/7 (desde 11 de mayo de 2026, post-EVT0103, v8.0)**
+**FASE III - Captura Continua 24/7 (desde 11 de mayo de 2026, post-EVT0103, v8.0.x)**
 
 | Característica | Estado |
 |---------------|--------|
 | Período | Desde EVT0104 en adelante |
-| Precisión | Completa (v8.0) |
+| Precisión | Completa (v8.0.3) |
 | Cadena de custodia | Inmutable con persistencia |
 | Orden de reporte | Cronológico forense |
 | Captura de audio | Continua 24/7 sin interrupciones |
 
-**Mejoras de la Fase III (v8.0):**
+**Mejoras de la Fase III (v8.0.3):**
 - Implementación de grabadora continua en hilo dedicado (24/7, sin gaps);
 - Segmentación en micro-chunks de 100ms con concatenación automática;
 - Eliminación de pérdida de audio entre chunks (~556ms);
 - Preservación completa de inicios súbitos de eventos;
-- Sistema de detección ML y evidencia sin modificaciones (retrocompatible).
+- Sistema de detección ML y evidencia sin modificaciones (retrocompatible);
+- **v8.0.2:** Límite de 20 chunks para evitar secuencias infinitas por ruido persistente;
+- **v8.0.2:** Limpieza diferida conservadora (50s vs 20s) para evitar pérdida de audio;
+- **v8.0.3:** Upload a Hugging Face con fieldnames fijos (16 campos).
+
+**Eventos capturados en Producción (Fase III):**
+- **EVT0104:** 2026-05-11 22:07:42 | Prob: 0.476 | dB: -43.3 | 8 chunks | 1 pito
+- **EVT0105:** 2026-05-11 22:08:19 | Prob: 0.832 | dB: -24.5 | 9 chunks | 2 pitos | **PERTURBACIÓN GRAVE**
 
 ---
 
@@ -302,13 +310,14 @@ Este archivo CSV contiene las siguientes columnas:
 
 | Métrica | Valor |
 |---------|-------|
-| **Total de eventos** | 103 registros |
+| **Total de eventos** | 105 registros |
 | **Período cubierto** | 26 de abril - 11 de mayo de 2026 |
-| **Último evento** | EVT0103 (2026-05-11) |
+| **Último evento** | EVT0105 (2026-05-11 22:08:28) |
 | **Eventos de Fase I** | EVT0001 - EVT0089 (calibración y pruebas) |
 | **Eventos de Fase II** | EVT0090 - EVT0103 (producción, v7.8) |
-| **Eventos de Fase III** | EVT0104 en adelante (producción, v8.0) |
+| **Eventos de Fase III** | EVT0104 - EVT0105 (producción, v8.0.3) |
 | **Integridad de cadena** | ✅ VERIFICADA (todos los eventos) |
+| **Último hash cadena** | 27fa59242dedf84cf494c35c1be945892f0f1313a037b4be3774caad7ed9e68e |
 
 ---
 
@@ -439,8 +448,10 @@ Una copia autenticada de este certificado, junto con el código fuente del siste
 https://github.com/camilo64317/detector_silb
 ```
 
-**Último commit verificado:** 56e289e  
-**Fecha de subida:** 9 de mayo de 2026
+**Último commit verificado:** v8.0.3 (a2ffb98)  
+**Fecha de subida:** 11 de mayo de 2026  
+**Estado del monitor:** Operativo (PID verificado)  
+**Versión actual:** v8.0.3 - FIX: Subida Hugging Face + Captura robusta
 
 ### ARTÍCULO 21. CLÁUSULA DE ACTUALIZACIÓN
 
@@ -550,9 +561,14 @@ Este certificado podrá ser complementado con anexos sucesivos que documenten ev
 
 ---
 
-*Este documento fue generado automáticamente por el Sistema de Monitoreo Forense v7.8.*  
+*Este documento fue generado automáticamente por el Sistema de Monitoreo Forense v8.0.3.*  
 *Para verificación de autenticidad, consultar el repositorio público en GitHub.*  
 *Cualquier intento de modificación de este documento será detectable mediante hash SHA-256.*
+
+---
+
+**ÚLTIMA ACTUALIZACIÓN:** 11 de mayo de 2026 (EVT0105)  
+**PRÓXIMA REVISIÓN:** Tras captura de siguientes eventos o cambios de versión
 
 ---
 
