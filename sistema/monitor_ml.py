@@ -63,6 +63,7 @@ EVIDENCIA = BASE / "evidencia"
 INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
 CODE = BASE / "sistema"
 ENV_FILE = BASE / "sistema" / "config" / "gmail.env"
+CONFIG_DIR = CODE / "config"
 TMP = CODE / "tmp"
 LOGS = CODE / "logs"
 
