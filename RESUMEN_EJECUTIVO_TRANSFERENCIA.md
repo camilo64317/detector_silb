@@ -60,11 +60,11 @@
 
 ### Hugging Face Spaces
 - **Repo ID:** `camilo64317/forense`
-- **Token:** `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`
+- **Token:** `[VER sistema/config/hf.env]` ← NO exponer en documentación
 - **URL:** https://huggingface.co/spaces/camilo64317/forense
 
 ### Email (Gmail SMTP)
-- Config en: `sistema/config/gmail.env`
+- Config en: `sistema/config/gmail.env` ← NO exponer credenciales
 - SMTP: smtp.gmail.com:587
 - TLS habilitado
 
