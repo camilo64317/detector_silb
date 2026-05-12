@@ -1,5 +1,5 @@
 # =============================================================================
-# GITIGNORE - Sistema Forense de Monitoreo Acústico Judicial v6.4
+# GITIGNORE - Sistema Forense de Monitoreo Acústico Judicial v8.0
 # =============================================================================
 
 # ------------------------------------------------------------------------------
@@ -13,11 +13,9 @@ sistema/config/*.key
 .env
 *.pem
 
-# Claves GPG privadas (solo la pública va en auditoria/)
-.gnupg/private-keys-v1.d/
-.gnupg/*.private
-.gnupg/secring*
-.gnupg/ssh*
+# Claves GPG privadas (SOLO clave pública va en auditoria/)
+.gnupg/
+!auditoria/clave_publica_sistema.asc
 
 # Logs operativos (se generan en runtime)
 sistema/logs/*.log
