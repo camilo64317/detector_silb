@@ -24,6 +24,10 @@ FIX v8.0.4:
 FIX v8.0.5:
   - Auto-commit a GitHub después de cada evento (INVENTARIO_MAESTRO.csv)
   - Commit message descriptivo: EVT{NNNN} + timestamp + dB + pitos
+
+FIX v8.0.6:
+  - Limpieza de continuous_*.wav con módulo 1000 (ffmpeg usa %03d)
+  - Fix: borrar archivos correctos cuando contador > 999
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -672,10 +676,11 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 audio_queue.put((chunk_path, audio_data, chunk_ts), block=True)
                 chunk_counter += 1
 
-                # FIX v8.0.2: Limpieza diferida conservadora - 500 chunks = 50s de margen
-                # Evita borrar chunks si el bucle principal tiene overhead de CPU/ML
-                # El bucle principal lee 10 chunks/segundo, pero puede retrasarse
-                old_chunk = TMP / f"continuous_{(chunk_counter - 500):03d}.wav"
+                # FIX v8.0.6: Limpieza diferida conservadora - 500 chunks = 50s de margen
+                # ffmpeg usa %03d, así que el contador hace wraparound cada 1000 chunks
+                # Usar módulo 1000 para calcular qué archivo borrar
+                old_index = (chunk_counter - 500) % 1000
+                old_chunk = TMP / f"continuous_{old_index:03d}.wav"
                 if old_chunk.exists():
                     old_chunk.unlink(missing_ok=True)
 
