@@ -16,10 +16,14 @@ FIX v8.0.2:
 FIX v8.0.3:
   - HF upload: Fieldnames fijos (16 campos) + filtrado de rows existentes
   - HF upload: Conversión explícita a str para valores numéricos/booleanos
+
+FIX v8.0.4:
+  - Timestamp: Usa hora exacta del silbato (ts_fuerte), no hora de procesamiento
+  - Timestamp: Manejo correcto de cruce de medianoche (usa fecha de ayer si aplica)
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formatdate
 from pathlib import Path
@@ -928,12 +932,30 @@ def main():
                         # Intensidad del archivo completo
                         intensidad = calcular_intensidad_maxima(final_wav)
 
-                        # Metadata
+                        # FIX v8.0.4: Timestamp basado en hora real del silbato (ts_fuerte), no en hora de procesamiento
+                        # ts_fuerte ej: "231027" → "2026-05-11T23:10:27-0500"
+                        # Si la hora del silbato es > hora actual, asume que cruzó medianoche (usar fecha de ayer)
+                        ahora = datetime.now(ZoneInfo(TZ_NAME))
+                        fecha_sistema = ahora.strftime("%Y%m%d")
+                        hh = ts_fuerte[:2]
+                        mm = ts_fuerte[2:4]
+                        ss = ts_fuerte[4:6]
+                        hora_silbato = int(hh) * 10000 + int(mm) * 100 + int(ss)
+                        hora_sistema = ahora.hour * 10000 + ahora.minute * 100 + ahora.second
+                        # Si silbato fue "después" en hora pero sistema dice que es antes → cruzó medianoche
+                        if hora_silbato > hora_sistema + 100:  # +100 para margen de procesamiento
+                            # Usar fecha de ayer
+                            ayer = ahora - timedelta(days=1)
+                            fecha_silbato = ayer.strftime("%Y%m%d")
+                        else:
+                            fecha_silbato = fecha_sistema
+                        timestamp_real = f"{fecha_silbato[:4]}-{fecha_silbato[4:6]}-{fecha_silbato[6:8]}T{hh}:{mm}:{ss}-0500"
+
                         meta = {
                             "sistema": "MONITOR_FORENSE_v7.1_SECUENCIA",
                             "version": VERSION,
                             "hostname": socket.gethostname(),
-                            "timestamp": datetime.now(ZoneInfo(TZ_NAME)).strftime("%Y-%m-%dT%H:%M:%S%z"),
+                            "timestamp": timestamp_real,  # FIX: Hora exacta del silbato, no del procesamiento
                             "ml_prediction": {"prob_silbato": prob_max, "confidence": 1.0 - (1.0 - prob_max)**2},
                             "db_previo": secuencia_chunks[0][2],
                             "db_trigger": db_max,
@@ -973,7 +995,7 @@ def main():
                         # Inventario
                         inventario_data = {
                             'numero_registro': num,
-                            'fecha_hora': meta['timestamp'],
+                            'fecha_hora': timestamp_real,  # FIX v8.0.4: Hora exacta del silbato
                             'archivo_audio': f"{nombre}.wav",
                             'hash_audio': hash_cont,
                             'archivo_json': f"{nombre}.json",
