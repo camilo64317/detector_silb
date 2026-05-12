@@ -28,6 +28,10 @@ FIX v8.0.5:
 FIX v8.0.6:
   - Limpieza de continuous_*.wav con módulo 1000 (ffmpeg usa %03d)
   - Fix: borrar archivos correctos cuando contador > 999
+
+FIX v8.0.7:
+  - Auto-commit verifica returncode de cada comando git
+  - Log de errores detallado si git add/commit/push falla
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -1040,19 +1044,32 @@ def main():
                             log(f"[HF] Error subiendo EVT #{num:04d}: {e}")
 
                         # FIX v8.0.5: Auto-commit y push a GitHub después de cada evento
+                        # FIX v8.0.7: Verificar returncode de cada comando git
                         try:
-                            subprocess.run(
+                            result = subprocess.run(
                                 ["git", "add", "evidencia/INVENTARIO_MAESTRO.csv"],
-                                cwd=BASE, capture_output=True, timeout=10
+                                cwd=BASE, capture_output=True, text=True, timeout=10
                             )
-                            subprocess.run(
+                            if result.returncode != 0:
+                                log(f"[GIT] Error add: {result.stderr}")
+                                raise Exception(result.stderr)
+
+                            result = subprocess.run(
                                 ["git", "commit", "-m", f"EVT{num:04d} capturado - {timestamp_real} | {db_max:+.1f}dB | {len(pitos)} pitos"],
-                                cwd=BASE, capture_output=True, timeout=10
+                                cwd=BASE, capture_output=True, text=True, timeout=10
                             )
-                            subprocess.run(
+                            if result.returncode != 0:
+                                log(f"[GIT] Error commit: {result.stderr}")
+                                raise Exception(result.stderr)
+
+                            result = subprocess.run(
                                 ["git", "push", "origin", "main"],
-                                cwd=BASE, capture_output=True, timeout=30
+                                cwd=BASE, capture_output=True, text=True, timeout=30
                             )
+                            if result.returncode != 0:
+                                log(f"[GIT] Error push: {result.stderr}")
+                                raise Exception(result.stderr)
+
                             log(f"[GIT] EVT #{num:04d} commiteado y subido a GitHub")
                         except Exception as e:
                             log(f"[GIT] Error en commit/push EVT #{num:04d}: {e}")
