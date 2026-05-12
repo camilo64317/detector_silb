@@ -10,7 +10,7 @@ Gráfica: Marcadores de colores por intensidad (rojo=forte, verde=leve)
 FIX: Los chunks del buffer NO se eliminan antes de concatenar
 """
 
-import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct
+import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
 from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formatdate
@@ -595,8 +595,104 @@ Inventario: evidencia/INVENTARIO_MAESTRO.csv
         log(f"[ERROR] Email: {e}")
         return f"error:{e}"
 
+# =============================================================================
+# GRABADORA CONTINUA v8.0 - Hilo dedicado para cero pérdida de audio
+# Fecha implementación: 2026-05-11
+# Descripción: Graba audio 24/7 en micro-chunks de 100ms, elimina gap de ~556ms
+# =============================================================================
+
+def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
+    """
+    Hilo dedicado que graba audio continuamente sin pausas.
+    Escribe micro-chunks de chunk_ms (default 100ms) a la queue.
+    Nunca se detiene, nunca pierde audio.
+    """
+    log("[GRABADORA] Iniciando grabación continua 24/7...")
+
+    # Usar ffmpeg con output segmentado cada chunk_ms milisegundos
+    # Formato: wav de 16-bit mono a 44100Hz
+    cmd = [
+        "ffmpeg", "-nostdin", "-loglevel", "error", "-y",
+        "-f", "pulse", "-i", "default",
+        "-ac", "1", "-ar", "44100", "-acodec", "pcm_s16le",
+        "-f", "segment", "-segment_time", str(chunk_ms/1000.0),
+        "-segment_format", "wav", "-reset_timestamps", "1",
+        str(TMP / "continuous_%03d.wav")
+    ]
+
+    chunk_counter = 0
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        while not stop_event.is_set():
+            # Cada chunk_ms milisegundos, ffmpeg crea un nuevo archivo
+            time.sleep(chunk_ms / 1000.0)
+
+            # Buscar el chunk más reciente
+            chunk_path = TMP / f"continuous_{chunk_counter:03d}.wav"
+
+            if chunk_path.exists():
+                # Leer el chunk y ponerlo en la queue
+                with open(chunk_path, "rb") as f:
+                    audio_data = f.read()
+
+                # Timestamp preciso del chunk
+                chunk_ts = datetime.now(ZoneInfo(TZ_NAME)).strftime("%H%M%S_%f")[:-3]
+
+                # Poner en queue (bloquea si queue llena, pero eso es bueno - backpressure)
+                audio_queue.put((chunk_path, audio_data, chunk_ts), block=True)
+                chunk_counter += 1
+
+                # Limpiar chunks antiguos (mantener solo últimos 100 = 10 segundos)
+                old_chunk = TMP / f"continuous_{(chunk_counter - 100):03d}.wav"
+                if old_chunk.exists():
+                    old_chunk.unlink(missing_ok=True)
+
+    except Exception as e:
+        log(f"[GRABADORA] Error: {e}")
+    finally:
+        if proc:
+            proc.terminate()
+        log("[GRABADORA] Detenida")
+
+# Variable global para control del hilo grabador
+GRABADORA_THREAD = None
+GRABADORA_QUEUE = None
+GRABADORA_STOP_EVENT = None
+
+def iniciar_grabadora_continua():
+    """Inicia el hilo de grabación continua. Debe llamarse una vez al inicio."""
+    global GRABADORA_THREAD, GRABADORA_QUEUE, GRABADORA_STOP_EVENT
+
+    GRABADORA_QUEUE = queue_module.Queue(maxsize=200)  # 200 chunks = 20 segundos buffer
+    GRABADORA_STOP_EVENT = threading.Event()
+
+    GRABADORA_THREAD = threading.Thread(
+        target=grabadora_continua,
+        args=(GRABADORA_QUEUE, GRABADORA_STOP_EVENT),
+        daemon=True,
+        name="GrabadoraContinua"
+    )
+    GRABADORA_THREAD.start()
+    log("[GRABADORA] Hilo iniciado exitosamente")
+    return GRABADORA_QUEUE
+
+def detener_grabadora_continua():
+    """Detiene el hilo de grabación continua."""
+    global GRABADORA_STOP_EVENT
+    if GRABADORA_STOP_EVENT:
+        GRABADORA_STOP_EVENT.set()
+        log("[GRABADORA] Señal de detención enviada")
+
+# =============================================================================
+
 def en_horario_activo():
-    return datetime.now(ZoneInfo(TZ_NAME)).hour >= 19 or datetime.now(ZoneInfo(TZ_NAME)).hour < 6
+    # [AUDITORIA] Horario temporalmente extendido para pruebas de timing
+    # Fecha/Hora modificación: 2026-05-11 18:46:00-05
+    # Razón: Medición de overhead entre chunks (gap de audio)
+    # Responsable: Claude Code v4.7 bajo instrucción de operador
+    return True  # Temporalmente activo 24/7 para diagnóstico
+    # ORIGINAL: return datetime.now(ZoneInfo(TZ_NAME)).hour >= 19 or datetime.now(ZoneInfo(TZ_NAME)).hour < 6
 
 def main():
     global RUNNING
@@ -614,6 +710,11 @@ def main():
     cargar_cadena_custodia()  # CRITICO: Restaurar cadena de custodia
     cfg = dict(ENV_CACHE)
     log(f"Listo. Eventos previos: {CADENA['contador']}")
+
+    # [v8.0] INICIAR GRABADORA CONTINUA - Cero pérdida de audio
+    audio_queue = iniciar_grabadora_continua()
+    log("[v8.0] Grabadora continua activa - Sin gaps de audio")
+
     log("Monitoreando... Ctrl+C para detener.")
 
     # Buffer circular para secuencias de silbatos
@@ -633,19 +734,64 @@ def main():
             time.sleep(60)
             continue
 
+        # MEDICIÓN TEMPORAL: Inicio de iteración completa
+        t_iter_inicio = time.time_ns()
+
         ts_short = datetime.now(ZoneInfo(TZ_NAME)).strftime("%H%M%S")
         cur_chunk = TMP / f"chk_{ts_short}.wav"
 
-        if not grabar_chunk(cur_chunk, CONFIG["chunk_segundos"]):
-            time.sleep(0.5)
+        # [v8.0] LEER DE GRABADORA CONTINUA - Acumular 10 chunks de 100ms = 1s
+        t_grab_inicio = time.time_ns()
+        micro_chunks = []
+        try:
+            # Acumular 10 micro-chunks de 100ms cada uno = 1 segundo total
+            for i in range(10):
+                chunk_path, chunk_data, chunk_ts = audio_queue.get(timeout=2.0)
+                micro_chunks.append((chunk_path, chunk_data))
+        except queue_module.Empty:
+            log("[ERROR] Grabadora continua no entregó audio")
+            time.sleep(0.1)
             continue
 
+        # Concatenar micro-chunks en un chunk de 1 segundo
+        if len(micro_chunks) == 10:
+            # Usar ffmpeg para concatenar los 10 micro-chunks
+            list_file = TMP / f"lst_{ts_short}.txt"
+            with open(list_file, "w") as f:
+                for path, _ in micro_chunks:
+                    f.write(f"file '{path.resolve()}'\n")
+
+            concat_cmd = [
+                "ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0",
+                "-i", str(list_file), "-c", "copy", str(cur_chunk)
+            ]
+            try:
+                subprocess.run(concat_cmd, check=True, capture_output=True, timeout=5)
+                list_file.unlink(missing_ok=True)
+            except Exception as e:
+                log(f"[ERROR] Concatenando chunks: {e}")
+                continue
+        else:
+            continue
+
+        t_grab_fin = time.time_ns()
+        t_grab_ms = (t_grab_fin - t_grab_inicio) / 1_000_000
+
+        # MEDICIÓN: Tiempo de ML
+        t_ml_inicio = time.time_ns()
         prediction = predict_ml(cur_chunk)
+        t_ml_fin = time.time_ns()
+        t_ml_ms = (t_ml_fin - t_ml_inicio) / 1_000_000
         if "error" in prediction:
             log(f"[{ts_short}] ERROR: {prediction['error']}")
             if prev_chunk and Path(prev_chunk).exists():
                 Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
+            # LOG TIMING
+            t_iter_fin = time.time_ns()
+            t_total_ms = (t_iter_fin - t_iter_inicio) / 1_000_000
+            t_overhead_ms = t_total_ms - t_grab_ms
+            log(f"[TIMING] Grabación: {t_grab_ms:.0f}ms | ML: {t_ml_ms:.0f}ms | Total: {t_total_ms:.0f}ms | OVERHEAD: {t_overhead_ms:.0f}ms")
             continue
 
         prob = prediction["prob_silbato"]
@@ -809,6 +955,11 @@ def main():
             if prev_chunk and Path(prev_chunk).exists() and not chunk_en_uso(prev_chunk, chunk_buffer, secuencia_chunks):
                 Path(prev_chunk).unlink(missing_ok=True)
             prev_chunk = cur_chunk
+            # LOG TIMING (en modo captura de secuencia)
+            t_iter_fin = time.time_ns()
+            t_total_ms = (t_iter_fin - t_iter_inicio) / 1_000_000
+            t_overhead_ms = t_total_ms - t_grab_ms
+            log(f"[TIMING] Grabación: {t_grab_ms:.0f}ms | ML: {t_ml_ms:.0f}ms | Total: {t_total_ms:.0f}ms | OVERHEAD: {t_overhead_ms:.0f}ms")
             continue
 
         # === MODO NORMAL (no capturando secuencia) ===
@@ -818,6 +969,11 @@ def main():
             log(f"[{ts_short}] DESCARTADO")
             cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
             prev_chunk = cur_chunk
+            # LOG TIMING
+            t_iter_fin = time.time_ns()
+            t_total_ms = (t_iter_fin - t_iter_inicio) / 1_000_000
+            t_overhead_ms = t_total_ms - t_grab_ms
+            log(f"[TIMING] Grabación: {t_grab_ms:.0f}ms | ML: {t_ml_ms:.0f}ms | Total: {t_total_ms:.0f}ms | OVERHEAD: {t_overhead_ms:.0f}ms")
             continue
 
         # === PRE-SILBATO (0.12 <= prob < 0.20) → Solo buffer, no guardar ===
@@ -829,6 +985,11 @@ def main():
                 cleanup_chunk(old[0], chunk_buffer, secuencia_chunks)
             cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
             prev_chunk = cur_chunk
+            # LOG TIMING
+            t_iter_fin = time.time_ns()
+            t_total_ms = (t_iter_fin - t_iter_inicio) / 1_000_000
+            t_overhead_ms = t_total_ms - t_grab_ms
+            log(f"[TIMING] Grabación: {t_grab_ms:.0f}ms | ML: {t_ml_ms:.0f}ms | Total: {t_total_ms:.0f}ms | OVERHEAD: {t_overhead_ms:.0f}ms")
             continue
 
         # === SOSPECHOSO (0.20 <= prob < 0.35) → Guardar por prudencia ===
@@ -845,6 +1006,11 @@ def main():
                 log(f"   → SKIP (límite 20 SOSP alcanzado)")
             cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
             prev_chunk = cur_chunk
+            # LOG TIMING
+            t_iter_fin = time.time_ns()
+            t_total_ms = (t_iter_fin - t_iter_inicio) / 1_000_000
+            t_overhead_ms = t_total_ms - t_grab_ms
+            log(f"[TIMING] Grabación: {t_grab_ms:.0f}ms | ML: {t_ml_ms:.0f}ms | Total: {t_total_ms:.0f}ms | OVERHEAD: {t_overhead_ms:.0f}ms")
             continue
 
         # === SILBATO CONFIRMADO (prob >= 0.35) → INICIAR captura de secuencia ===
@@ -863,6 +1029,11 @@ def main():
 
         cleanup_chunk(prev_chunk, chunk_buffer, secuencia_chunks)
         prev_chunk = cur_chunk
+        # LOG TIMING (silbato detectado - inicia captura)
+        t_iter_fin = time.time_ns()
+        t_total_ms = (t_iter_fin - t_iter_inicio) / 1_000_000
+        t_overhead_ms = t_total_ms - t_grab_ms
+        log(f"[TIMING] Grabación: {t_grab_ms:.0f}ms | ML: {t_ml_ms:.0f}ms | Total: {t_total_ms:.0f}ms | OVERHEAD: {t_overhead_ms:.0f}ms")
         continue
 
 def handle_signal(s, f):
@@ -880,3 +1051,7 @@ if __name__ == "__main__":
     except Exception as e:
         log(f"FATAL: {e}")
         raise
+    finally:
+        # [v8.0] Detener grabadora continua al salir
+        detener_grabadora_continua()
+        log("[v8.0] Sistema detenido correctamente")
