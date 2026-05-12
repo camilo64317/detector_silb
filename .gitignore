@@ -21,6 +21,10 @@ sistema/config/*.key
 sistema/logs/*.log
 sistema/logs/*.out
 
+# Documentación local de transferencia (NO subir a GitHub)
+RESUMEN_EJECUTIVO_TRANSFERENCIA.md
+CERTIFICADO_FORENSE_*.md
+
 # Archivos temporales (chunks de audio en proceso)
 sistema/tmp/*.wav
 sistema/tmp/*.txt
