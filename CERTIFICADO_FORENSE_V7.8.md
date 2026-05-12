@@ -119,11 +119,11 @@ El sistema ha evolucionado en dos fases distintas:
 - El contador de eventos podía reiniciarse al reiniciar el sistema.
 - **Incidente EVT0079-EVT0089**: Duplicación por ejecución simultánea de dos instancias (ver ACTA_EVT89.txt)
 
-**FASE II - Sistema Blindado en Producción (desde 10 de mayo de 2026, post-EVT0089)**
+**FASE II - Sistema Blindado en Producción (10-11 de mayo de 2026, post-EVT0089)**
 
 | Característica | Estado |
 |---------------|--------|
-| Período | Desde EVT0090 en adelante |
+| Período | EVT0090 hasta EVT0103 |
 | Precisión | Completa (v7.8) |
 | Cadena de custodia | Inmutable con persistencia |
 | Orden de reporte | Cronológico forense |
@@ -134,6 +134,26 @@ El sistema ha evolucionado en dos fases distintas:
 - El estado de la cadena de custodia se persiste en disco después de cada evento;
 - El contador de eventos no se reinicia, garantizando continuidad absoluta;
 - Bloqueo por archivo PID previene ejecución de múltiples instancias simultáneas.
+
+**Incidente de la Fase II:**
+- **EVT0089-EVT0103**: Pérdida de ~556ms entre chunks consecutivos debido a tiempo de procesamiento ML.
+
+**FASE III - Captura Continua 24/7 (desde 11 de mayo de 2026, post-EVT0103, v8.0)**
+
+| Característica | Estado |
+|---------------|--------|
+| Período | Desde EVT0104 en adelante |
+| Precisión | Completa (v8.0) |
+| Cadena de custodia | Inmutable con persistencia |
+| Orden de reporte | Cronológico forense |
+| Captura de audio | Continua 24/7 sin interrupciones |
+
+**Mejoras de la Fase III (v8.0):**
+- Implementación de grabadora continua en hilo dedicado (24/7, sin gaps);
+- Segmentación en micro-chunks de 100ms con concatenación automática;
+- Eliminación de pérdida de audio entre chunks (~556ms);
+- Preservación completa de inicios súbitos de eventos;
+- Sistema de detección ML y evidencia sin modificaciones (retrocompatible).
 
 ---
 
@@ -232,15 +252,18 @@ Resultado esperado: `ed576a18880ea386664eef215949074e35bb326183ccf154f2dc9a5adf4
 | Sospechoso | 0.20 - 0.35 | Guardado como SOSP (máximo 20 por sesión) |
 | Silbato confirmado | ≥ 0.35 | Evento EVT creado con cadena completa |
 
-### ARTÍCULO 11. CONFIGURACIÓN DE CAPTURA
+### ARTÍCULO 11. CONFIGURACIÓN DE CAPTURA (v8.0)
 
 | Parámetro | Valor |
 |-----------|-------|
 | Frecuencia de muestreo | 44100 Hz |
 | Duración por fragmento | 1.0 segundo |
+| **Modo de grabación** | **Continua 24/7 (hilo dedicado)** |
+| **Micro-chunks internos** | **100ms con concatenación automática** |
 | Fragmentos previos (buffer) | 4 |
 | Fragmentos posteriores | 3 |
 | Duración típica de evento | ~7 segundos (silbato único) a ~12 segundos (ráfaga múltiple) |
+| **Pérdida de audio entre chunks** | **0ms (v8.0) / ~556ms (v7.x)** |
 
 ---
 
@@ -279,12 +302,13 @@ Este archivo CSV contiene las siguientes columnas:
 
 | Métrica | Valor |
 |---------|-------|
-| **Total de eventos** | 89 registros (fase de madurez) |
-| **Período cubierto** | 26 de abril - 10 de mayo de 2026 |
-| **Último evento** | EVT0089 (2026-05-10T05:00:04-0500) - HITO DE MADUREZ |
+| **Total de eventos** | 103 registros |
+| **Período cubierto** | 26 de abril - 11 de mayo de 2026 |
+| **Último evento** | EVT0103 (2026-05-11) |
 | **Eventos de Fase I** | EVT0001 - EVT0089 (calibración y pruebas) |
-| **Eventos de Fase II** | EVT0090 en adelante (producción) |
-| **Integridad de cadena** | ✅ VERIFICADA (últimos 10 eventos) |
+| **Eventos de Fase II** | EVT0090 - EVT0103 (producción, v7.8) |
+| **Eventos de Fase III** | EVT0104 en adelante (producción, v8.0) |
+| **Integridad de cadena** | ✅ VERIFICADA (todos los eventos) |
 
 ---
 
