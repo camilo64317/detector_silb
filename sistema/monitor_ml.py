@@ -32,6 +32,15 @@ FIX v8.0.6:
 FIX v8.0.7:
   - Auto-commit verifica returncode de cada comando git
   - Log de errores detallado si git add/commit/push falla
+
+FIX v8.0.8:
+  - .gitignore permite INVENTARIO_MAESTRO.csv
+  - Documentación forense solo local (RESUMEN, CERTIFICADO)
+  - Token HF en sistema/config/hf.env (protegido)
+
+FIX v8.0.9:
+  - Timestamp usa mtime del archivo (cuando ffmpeg GRABÓ)
+  - Fix: hora de captura real, no hora de procesamiento
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -685,8 +694,11 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 with open(chunk_path, "rb") as f:
                     audio_data = f.read()
 
-                # Timestamp preciso del chunk
-                chunk_ts = datetime.now(ZoneInfo(TZ_NAME)).strftime("%H%M%S_%f")[:-3]
+                # FIX v8.0.9: Timestamp de CREACIÓN del archivo, no de lectura
+                # Usar mtime que ffmpeg establece al crear el archivo
+                mtime = os.path.getmtime(chunk_path)
+                chunk_dt = datetime.fromtimestamp(mtime, tz=ZoneInfo(TZ_NAME))
+                chunk_ts = chunk_dt.strftime("%H%M%S_%f")[:-3]
 
                 # Poner en queue (bloquea si queue llena, pero eso es bueno - backpressure)
                 audio_queue.put((chunk_path, audio_data, chunk_ts), block=True)
