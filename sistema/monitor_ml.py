@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v7.5 - Sistema de Monitoreo Acústico Judicial
+MONITOR FORENSE v8.0.2 - Sistema de Monitoreo Acústico Judicial
 F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
 Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
 Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
 Ventana: 4 chunks pre + 3 post (~7s silbato único, ~12s ráfaga)
 Email: Tabla con TODOS los pitos de la secuencia
 Gráfica: Marcadores de colores por intensidad (rojo=forte, verde=leve)
-FIX: Los chunks del buffer NO se eliminan antes de concatenar
+
+FIX v8.0.2:
+  - BUFFER_SIZE y POST_SILBATO usan CONFIG directamente (sin defaults)
+  - Límite máximo 20 chunks para evitar secuencias infinitas por ruido persistente
+  - Limpieza diferida conservadora: 500 chunks (50s) vs 200 (20s)
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -644,8 +648,10 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 audio_queue.put((chunk_path, audio_data, chunk_ts), block=True)
                 chunk_counter += 1
 
-                # Limpiar chunks antiguos (mantener solo últimos 100 = 10 segundos)
-                old_chunk = TMP / f"continuous_{(chunk_counter - 100):03d}.wav"
+                # FIX v8.0.2: Limpieza diferida conservadora - 500 chunks = 50s de margen
+                # Evita borrar chunks si el bucle principal tiene overhead de CPU/ML
+                # El bucle principal lee 10 chunks/segundo, pero puede retrasarse
+                old_chunk = TMP / f"continuous_{(chunk_counter - 500):03d}.wav"
                 if old_chunk.exists():
                     old_chunk.unlink(missing_ok=True)
 
@@ -750,9 +756,9 @@ def main():
 
     # Buffer circular para secuencias de silbatos
     chunk_buffer = []  # Lista de (wav_path, prob, db_rms)
-    BUFFER_SIZE = CONFIG.get("buffer_chunks", 10)
-    POST_SILBATO = CONFIG.get("post_silbato_chunks", 5)
-    UMBRAL_SOSPECHOSO = CONFIG.get("umbral_sospechoso", 0.25)
+    BUFFER_SIZE = CONFIG["buffer_chunks"]  # 4 chunks pre-detección (sin default)
+    POST_SILBATO = CONFIG["post_silbato_chunks"]  # 3 chunks post sin actividad
+    UMBRAL_SOSPECHOSO = CONFIG["umbral_sospechoso"]
 
     capturando_secuencia = False
     secuencia_chunks = []
@@ -835,42 +841,54 @@ def main():
             # Agregar chunk a la secuencia
             secuencia_chunks.append((cur_chunk, prob, db_cur, ts_short))
 
-            # Verificar si la secuencia terminó
-            if prob < 0.20:
+            # FIX v8.0.2: Cierre de secuencia robusto - evita bloqueo por ruido persistente
+            # Condición 1: Silencio post-detección (prob < 0.20 por N chunks consecutivos)
+            # Condición 2: Límite máximo de seguridad (20 chunks = ~20s) - evita secuencias infinitas
+            MAX_SECUENCIA_CHUNKS = 20  # Límite absoluto de seguridad
+
+            if len(secuencia_chunks) >= MAX_SECUENCIA_CHUNKS:
+                # Forzar cierre por límite de tiempo - hay actividad persistente
+                log(f"[{ts_short}] FIN SECUENCIA FORZADO | {len(secuencia_chunks)} chunks (límite {MAX_SECUENCIA_CHUNKS})")
+                capturando_secuencia = False
+            elif prob < 0.20:
                 chunks_sin_actividad += 1
                 if chunks_sin_actividad >= POST_SILBATO:
-                    # FIN de secuencia - procesar
+                    # Cierre normal por silencio
                     capturando_secuencia = False
                     log(f"[{ts_short}] FIN SECUENCIA | {len(secuencia_chunks)} chunks")
+            else:
+                chunks_sin_actividad = 0  # Resetear contador si hay actividad
 
-                    # === DEBUG: Ver contenido exacto de secuencia_chunks ===
-                    for i, c in enumerate(secuencia_chunks):
-                        log(f"[DEBUG] Chunk #{i}: ts={c[3]}, prob={c[1]:.3f}, dB={c[2]:+.1f}")
+            # Procesar secuencia si se cerró (normal o forzado)
+            if not capturando_secuencia:
+                # === DEBUG: Ver contenido exacto de secuencia_chunks ===
+                for i, c in enumerate(secuencia_chunks):
+                    log(f"[DEBUG] Chunk #{i}: ts={c[3]}, prob={c[1]:.3f}, dB={c[2]:+.1f}")
 
-                    # === EXTRAER TODOS LOS PITOS DE LA SECUENCIA ===
-                    # Un "pito" es un chunk con prob >= 0.20
-                    pitos = [(c[1], c[2], c[3], c[0]) for c in secuencia_chunks if c[1] >= 0.20]
+                # === EXTRAER TODOS LOS PITOS DE LA SECUENCIA ===
+                # Un "pito" es un chunk con prob >= 0.20
+                pitos = [(c[1], c[2], c[3], c[0]) for c in secuencia_chunks if c[1] >= 0.20]
 
-                    if not pitos:
-                        log("[ADVERTENCIA] No hay pitos reales (prob>=0.20) en la secuencia")
-                        # Fallback: usar todo el secuencia_chunks
-                        pitos = [(c[1], c[2], c[3], c[0]) for c in secuencia_chunks]
+                if not pitos:
+                    log("[ADVERTENCIA] No hay pitos reales (prob>=0.20) en la secuencia")
+                    # Fallback: usar todo el secuencia_chunks
+                    pitos = [(c[1], c[2], c[3], c[0]) for c in secuencia_chunks]
 
-                    # Encontrar el pito MÁS FUERTE (máximo dB entre los pitos reales)
-                    mas_fuerte = max(pitos, key=lambda x: x[1])  # x[1] = dB
-                    db_max = mas_fuerte[1]
-                    prob_max = mas_fuerte[0]
-                    ts_fuerte = mas_fuerte[2]
-                    log(f"[DEBUG] mas_fuerte: ts={ts_fuerte}, prob={prob_max:.3f}, dB={db_max:+.1f} (de {len(pitos)} pitos)")
+                # Encontrar el pito MÁS FUERTE (máximo dB entre los pitos reales)
+                mas_fuerte = max(pitos, key=lambda x: x[1])  # x[1] = dB
+                db_max = mas_fuerte[1]
+                prob_max = mas_fuerte[0]
+                ts_fuerte = mas_fuerte[2]
+                log(f"[DEBUG] mas_fuerte: ts={ts_fuerte}, prob={prob_max:.3f}, dB={db_max:+.1f} (de {len(pitos)} pitos)")
 
-                    # Ordenar pitos por timestamp para el reporte (orden cronológico forense)
-                    pitos.sort(key=lambda x: x[2])  # Ordenar por timestamp (índice 2)
+                # Ordenar pitos por timestamp para el reporte (orden cronológico forense)
+                pitos.sort(key=lambda x: x[2])  # Ordenar por timestamp (índice 2)
 
-                    # Concatenar TODOS los chunks de la secuencia
-                    evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
-                    lista_wavs = [c[0] for c in secuencia_chunks]
+                # Concatenar TODOS los chunks de la secuencia
+                evidencia = TMP / f"ev_sec_{ts_fuerte}.wav"
+                lista_wavs = [c[0] for c in secuencia_chunks]
 
-                    if concatenar_wavs(lista_wavs, evidencia):
+                if concatenar_wavs(lista_wavs, evidencia):
                         # Guardar como EVT
                         CADENA["contador"] += 1
                         num = CADENA["contador"]
@@ -974,14 +992,12 @@ def main():
                         except Exception as e:
                             log(f"[HF] Error subiendo EVT #{num:04d}: {e}")
 
-                    # Limpiar chunks de la secuencia (ya fueron guardados/copiados)
-                    for chunk_data in secuencia_chunks:
-                        cleanup_chunk(chunk_data[0], chunk_buffer, secuencia_chunks)
-                    # Limpiar buffer
-                    secuencia_chunks = []
-                    chunks_sin_actividad = 0
-            else:
-                chunks_sin_actividad = 0  # Resetear contador
+                # Limpiar chunks de la secuencia (ya fueron guardados/copiados)
+                for chunk_data in secuencia_chunks:
+                    cleanup_chunk(chunk_data[0], chunk_buffer, secuencia_chunks)
+                # Limpiar buffer
+                secuencia_chunks = []
+                chunks_sin_actividad = 0
 
             if prev_chunk and Path(prev_chunk).exists() and not chunk_en_uso(prev_chunk, chunk_buffer, secuencia_chunks):
                 Path(prev_chunk).unlink(missing_ok=True)
