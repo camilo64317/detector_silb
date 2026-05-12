@@ -779,28 +779,22 @@ def crear_interfaz():
             </div>
         """)
 
-        gr.Markdown('<div class="section-title">📋 Bitácora de Eventos</div>')
-
         with gr.Row():
             with gr.Column(scale=1):
-                # Tabla en card
-                gr.HTML('<div class="card" style="padding: 12px;">')
+                # Tabla en card con título dentro
+                gr.HTML('<div class="card" style="padding: 12px;"><div class="section-title" style="margin-top: 0; margin-bottom: 12px;">📋 Bitácora de Eventos</div>')
                 tabla = gr.Dataframe(value=tabla_inicial, label="", interactive=False, row_count=15, column_count=5, wrap=True)
                 gr.HTML('</div>')
 
-                gr.Markdown('<div class="subsection-title" style="margin-top: 16px;">🔐 Verificación de Integridad</div>')
-
-                # Verificación por evento en card
-                gr.HTML('<div class="card">')
-                gr.Markdown("**Verificación por evento:**")
+                # Verificación por evento en card con título dentro
+                gr.HTML('<div class="card"><div class="subsection-title" style="margin-top: 0; margin-bottom: 12px;">🔐 Verificación por Evento</div>')
                 resultado_hash_ind = gr.HTML(label="", value="<div style='display:flex;background:linear-gradient(145deg,rgba(30,41,59,0.9),rgba(51,65,85,0.9));border-radius:8px;overflow:hidden;border:1px solid rgba(71,85,105,0.5);'><div style='width:4px;background:#475569;flex-shrink:0;'></div><div style='padding:12px;flex:1;color:#94a3b8;font-size:12px;'>👆 Seleccione un evento para verificar integridad</div></div>")
                 gr.HTML('</div>')
 
                 # Cadena de custodia en card
-                gr.HTML('<div class="card">')
-                gr.Markdown("**Cadena de custodia:**")
-                btn_cadena = gr.Button("🔗 Verificar Cadena Completa", variant="primary", size="lg")
-                resultado_cadena = gr.HTML(label="", value="<div style='display:flex;background:linear-gradient(145deg,rgba(30,41,59,0.9),rgba(51,65,85,0.9));border-radius:8px;overflow:hidden;border:1px solid rgba(71,85,105,0.5);'><div style='width:4px;background:#475569;flex-shrink:0;'></div><div style='padding:12px;flex:1;color:#94a3b8;font-size:12px;'>Click para verificar la cadena de custodia completa</div></div>")
+                gr.HTML('<div class="card"><div class="subsection-title" style="margin-top: 0; margin-bottom: 12px;">🔗 Cadena de Custodia</div>')
+                btn_cadena = gr.Button("Verificar Cadena Completa", variant="primary", size="lg")
+                resultado_cadena = gr.HTML(label="", value="<div style='display:flex;background:linear-gradient(145deg,rgba(30,41,59,0.9),rgba(51,65,85,0.9));border-radius:8px;overflow:hidden;border:1px solid rgba(71,85,105,0.5); margin-top: 12px;'><div style='width:4px;background:#475569;flex-shrink:0;'></div><div style='padding:12px;flex:1;color:#94a3b8;font-size:12px;'>Click para verificar la cadena de custodia completa</div></div>")
                 btn_cadena.click(fn=verificar_cadena_completa_html, outputs=[resultado_cadena])
                 gr.HTML('</div>')
 
@@ -836,27 +830,19 @@ def crear_interfaz():
 
         # Sección de Estadísticas con mejor diseño
         gr.HTML('<div class="divider"></div>')
-        gr.Markdown('<div class="section-title">📊 Análisis Forense para Tribunal</div>')
 
-        # Cada gráfico en su card
-        gr.Markdown('<div class="card"><div class="card-header"><span class="card-title">1. Resumen Ejecutivo</span></div>')
-        gr.HTML(generar_estadisticas_html(df))
-        gr.HTML('</div>')
+        # Cada gráfico en su card - todo dentro de un solo HTML para evitar bloques separados
+        gr.HTML(f'<div class="card"><div class="section-title" style="margin-top: 0;">📊 Análisis Forense para Tribunal</div></div>')
 
-        gr.Markdown('<div class="card"><div class="card-header"><span class="card-title">2. Distribución de Probabilidad ML</span></div>')
-        gr.HTML(generar_histograma_ml_html(df))
-        gr.HTML('</div>')
+        gr.HTML(f'<div class="card"><div class="card-header"><span class="card-title">1. Resumen Ejecutivo</span></div>{generar_estadisticas_html(df)}</div>')
 
-        gr.Markdown('<div class="card"><div class="card-header"><span class="card-title">3. Correlación Volumen-Perturbación</span></div>')
-        gr.HTML(generar_scatter_db_ml_html(df))
-        gr.HTML('</div>')
+        gr.HTML(f'<div class="card"><div class="card-header"><span class="card-title">2. Distribución de Probabilidad ML</span></div>{generar_histograma_ml_html(df)}</div>')
 
-        gr.Markdown('<div class="card"><div class="card-header"><span class="card-title">4. Actividad por Día (Serie Temporal)</span></div>')
-        gr.HTML(generar_serie_temporal_html(df))
-        gr.HTML('</div>')
+        gr.HTML(f'<div class="card"><div class="card-header"><span class="card-title">3. Correlación Volumen-Perturbación</span></div>{generar_scatter_db_ml_html(df)}</div>')
 
-        gr.Markdown('<div class="card"><div class="card-header"><span class="card-title">5. Distribución Horaria</span></div>')
-        gr.HTML(generar_heatmap_horario_html(df))
+        gr.HTML(f'<div class="card"><div class="card-header"><span class="card-title">4. Actividad por Día (Serie Temporal)</span></div>{generar_serie_temporal_html(df)}</div>')
+
+        gr.HTML(f'<div class="card"><div class="card-header"><span class="card-title">5. Distribución Horaria</span></div>{generar_heatmap_horario_html(df)}</div>')
         gr.HTML('</div>')
 
         gr.Markdown('<div class="card"><div class="card-header"><span class="card-title">6. Eventos Más Perturbadores</span></div>')
