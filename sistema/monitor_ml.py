@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MONITOR FORENSE v8.0.2 - Sistema de Monitoreo Acústico Judicial
+MONITOR FORENSE v8.0.3 - Sistema de Monitoreo Acústico Judicial
 F1: 0.7349 (K-Fold) | Corpus: 88 positivos (filtrados dB>=-55) + 765 negativos
 Features: 365 dimensiones (MFCCs 26 + Espectral + Tonalidad + Attack/Decay)
 Ponderación: Perturbadores (dB>-40) con peso 2x en entrenamiento
@@ -12,6 +12,10 @@ FIX v8.0.2:
   - BUFFER_SIZE y POST_SILBATO usan CONFIG directamente (sin defaults)
   - Límite máximo 20 chunks para evitar secuencias infinitas por ruido persistente
   - Limpieza diferida conservadora: 500 chunks (50s) vs 200 (20s)
+
+FIX v8.0.3:
+  - HF upload: Fieldnames fijos (16 campos) + filtrado de rows existentes
+  - HF upload: Conversión explícita a str para valores numéricos/booleanos
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -103,9 +107,17 @@ def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
         # Actualizar CSV de inventario en el Space
         import csv
         import tempfile
-        import io
+
+        # Fieldnames fijos - siempre los mismos 16 campos
+        FIELDNAMES = [
+            'numero_registro', 'fecha_hora', 'archivo_audio', 'hash_audio',
+            'archivo_json', 'hash_json', 'archivo_png', 'hash_png',
+            'firma_audio', 'firma_json', 'probabilidad_ml', 'db_rms',
+            'hash_cadena', 'hash_anterior', 'es_perturbador', 'secuencia_chunks'
+        ]
 
         # Leer inventario actual del Space
+        existing_rows = []
         try:
             from huggingface_hub import hf_hub_download
             csv_path = hf_hub_download(
@@ -115,13 +127,17 @@ def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
             )
             with open(csv_path, 'r') as f:
                 reader = csv.DictReader(f)
-                existing_rows = list(reader)
-        except:
-            existing_rows = []
+                for row in reader:
+                    # Filtrar solo los campos que nos importan
+                    filtered_row = {k: row.get(k, 'N/A') for k in FIELDNAMES}
+                    existing_rows.append(filtered_row)
+            log(f"[HF] Leyendo {len(existing_rows)} filas existentes del Space")
+        except Exception as e:
+            log(f"[HF] No hay CSV existente o error al leer: {e}")
 
         # Agregar nuevo evento (todos los campos del inventario)
         new_row = {
-            'numero_registro': inventario_data['numero_registro'],
+            'numero_registro': str(inventario_data['numero_registro']),
             'fecha_hora': inventario_data['fecha_hora'],
             'archivo_audio': inventario_data['archivo_audio'],
             'hash_audio': inventario_data['hash_audio'],
@@ -131,19 +147,18 @@ def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
             'hash_png': inventario_data['hash_png'],
             'firma_audio': inventario_data['firma_audio'],
             'firma_json': inventario_data['firma_json'],
-            'probabilidad_ml': inventario_data['probabilidad_ml'],
-            'db_rms': inventario_data['db_rms'],
+            'probabilidad_ml': str(inventario_data['probabilidad_ml']),
+            'db_rms': str(inventario_data['db_rms']),
             'hash_cadena': inventario_data['hash_cadena'],
             'hash_anterior': inventario_data['hash_anterior'],
-            'es_perturbador': inventario_data['es_perturbador'],
-            'secuencia_chunks': inventario_data['secuencia_chunks']
+            'es_perturbador': str(inventario_data['es_perturbador']),
+            'secuencia_chunks': str(inventario_data['secuencia_chunks'])
         }
         existing_rows.append(new_row)
 
         # Escribir CSV temporal y subir
         with tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False, newline='') as f:
-            fieldnames = list(new_row.keys())
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
             writer.writeheader()
             writer.writerows(existing_rows)
             temp_csv = f.name
@@ -157,6 +172,7 @@ def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
 
         import os
         os.unlink(temp_csv)
+        log(f"[HF] CSV actualizado con {len(existing_rows)} filas")
 
     except Exception as e:
         raise Exception(f"Error subiendo a HF: {e}")
