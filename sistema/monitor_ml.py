@@ -88,9 +88,21 @@ RUNNING = True
 CADENA_STATE_FILE = DIR_SYS / ".cadena_custodia.json"
 CADENA = {"ultimo_hash": "0"*64, "contador": 0, "primera_ejecucion": START_TIME}
 
-# Configuración Hugging Face Spaces
-HF_TOKEN = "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"
+# Configuración Hugging Face Spaces (leer desde archivo protegido)
+HF_CONFIG_FILE = CONFIG_DIR / "hf.env"
+HF_TOKEN = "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"  # Fallback
 HF_REPO_ID = "camilo64317/forense"
+if HF_CONFIG_FILE.exists():
+    try:
+        with open(HF_CONFIG_FILE) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("HF_TOKEN="):
+                    HF_TOKEN = line.split("=", 1)[1]
+                elif line.startswith("HF_REPO_ID="):
+                    HF_REPO_ID = line.split("=", 1)[1]
+    except Exception as e:
+        log(f"[ADVERTENCIA] No se pudo leer hf.env, usando fallback: {e}")
 
 def subir_a_huggingface(nombre, wav_path, png_path, json_path, inventario_data):
     """Sube un evento nuevo a Hugging Face Space automáticamente"""
