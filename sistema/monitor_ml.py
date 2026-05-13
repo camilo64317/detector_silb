@@ -680,8 +680,19 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     ]
 
     chunk_counter = 0
+    proc = None
     try:
+        # FIX: Capturar stderr de ffmpeg para diagnosticar fallos
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        # Esperar a que ffmpeg inicie y verificar si falló inmediatamente
+        time.sleep(0.5)
+        if proc.poll() is not None:
+            # ffmpeg murió inmediatamente
+            stderr_output = proc.stderr.read().decode('utf-8', errors='replace')
+            log(f"[GRABADORA] FATAL: ffmpeg murió al iniciar. stderr: {stderr_output}")
+            log(f"[GRABADORA] Comando: {' '.join(cmd)}")
+            return
 
         while not stop_event.is_set():
             # Cada chunk_ms milisegundos, ffmpeg crea un nuevo archivo
@@ -713,8 +724,20 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 if old_chunk.exists():
                     old_chunk.unlink(missing_ok=True)
 
+            # FIX: Verificar cada 10 ciclos si ffmpeg sigue vivo
+            if chunk_counter % 10 == 0 and proc.poll() is not None:
+                stderr_output = proc.stderr.read().decode('utf-8', errors='replace') if proc.stderr else "sin stderr"
+                log(f"[GRABADORA] FATAL: ffmpeg murió. stderr: {stderr_output}")
+                break
+
     except Exception as e:
         log(f"[GRABADORA] Error: {e}")
+        if proc and proc.stderr:
+            try:
+                stderr_output = proc.stderr.read().decode('utf-8', errors='replace')
+                log(f"[GRABADORA] stderr ffmpeg: {stderr_output}")
+            except:
+                pass
     finally:
         if proc:
             proc.terminate()
