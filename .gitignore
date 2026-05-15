@@ -23,6 +23,8 @@ sistema/logs/*.log
 sistema/logs/*.out
 
 # Documentación local de transferencia (NO subir a GitHub)
+# LEGADO: Este archivo documenta la evolución del sistema v6.4 → v8.0.10
+# Incluye decisiones de diseño, fixes críticos y contexto para futuros maintainers
 RESUMEN_EJECUTIVO_TRANSFERENCIA.md
 CERTIFICADO_FORENSE_*.md
 
