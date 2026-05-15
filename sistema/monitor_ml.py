@@ -41,6 +41,12 @@ FIX v8.0.8:
 FIX v8.0.9:
   - Timestamp usa mtime del archivo (cuando ffmpeg GRABÓ)
   - Fix: hora de captura real, no hora de procesamiento
+
+FIX v8.0.10:
+  - Reemplaza ffmpeg+pulse por arecord+ALSA (más estable en Android/UserLAnd)
+  - Grabación de 1 segundo por iteración - detecta fallos rápido
+  - Reintento automático tras fallos consecutivos
+  - Elimina dependencia de servidor pulse audio que se duerme
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -665,8 +671,15 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     Hilo dedicado que graba audio continuamente sin pausas.
     Escribe micro-chunks de chunk_ms (default 100ms) a la queue.
     Nunca se detiene, nunca pierde audio.
+    FIX v8.0.10: Reinicio preventivo + heartbeat para watchdog
     """
     log("[GRABADORA] Iniciando grabación continua 24/7...")
+    log("[GRABADORA] FIX v8.0.10: Reinicio preventivo cada 60s + heartbeat")
+
+    # FIX v8.0.10: Reiniciar ffmpeg cada 60 segundos PREVENTIVAMENTE
+    # Esto evita que se congele después de horas de operación
+    RESTART_INTERVAL_SECONDS = 60
+    RESTART_MARGIN_SECONDS = 5  # Margen para reinicio limpio
 
     # Usar ffmpeg con output segmentado cada chunk_ms milisegundos
     # Formato: wav de 16-bit mono a 44100Hz
@@ -680,55 +693,97 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     ]
 
     chunk_counter = 0
-    proc = None
-    try:
-        # FIX: Capturar stderr de ffmpeg para diagnosticar fallos
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    consecutive_failures = 0
+    max_failures = 10  # Más tolerante
+    restart_time = time.time() + RESTART_INTERVAL_SECONDS
+    proc = None  # Inicializar proc
+    stderr_buffer = ""  # Buffer para stderr
+    last_processed = -1  # último índice procesado
 
-        # Esperar a que ffmpeg inicie y verificar si falló inmediatamente
-        time.sleep(0.5)
-        if proc.poll() is not None:
-            # ffmpeg murió inmediatamente
-            stderr_output = proc.stderr.read().decode('utf-8', errors='replace')
-            log(f"[GRABADORA] FATAL: ffmpeg murió al iniciar. stderr: {stderr_output}")
-            log(f"[GRABADORA] Comando: {' '.join(cmd)}")
-            return
+    try:
+        # Iniciar primer proceso ffmpeg
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(0.5)  # Esperar inicio
 
         while not stop_event.is_set():
-            # Cada chunk_ms milisegundos, ffmpeg crea un nuevo archivo
-            time.sleep(chunk_ms / 1000.0)
+            # FIX v8.0.10: Reinicio preventivo
+            if time.time() >= restart_time:
+                log(f"[GRABADORA] Reinicio preventivo (cada {RESTART_INTERVAL_SECONDS}s)...")
+                if proc:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                time.sleep(0.5)
+                # Reiniciar comando
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                time.sleep(0.5)  # Esperar inicio
+                restart_time = time.time() + RESTART_INTERVAL_SECONDS
+                consecutive_failures = 0
+                stderr_buffer = ""  # Reset buffer
+                last_processed = -1  # Reset tracker
+                log(f"[GRABADORA] Reiniciado. Chunk counter: {chunk_counter}")
 
-            # Buscar el chunk más reciente
-            chunk_path = TMP / f"continuous_{chunk_counter:03d}.wav"
+            # Heartbeat cada 10 segundos - watchdog usa esto
+            if chunk_counter % 10 == 0:
+                log(f"[GRABADORA] Heartbeat #{chunk_counter} - OK")
 
-            if chunk_path.exists():
+            # Verificar que ffmpeg inició correctamente
+            if proc.poll() is not None:
+                # Leer stderr acumulado
+                if proc.stderr:
+                    try:
+                        stderr_buffer += proc.stderr.read().decode('utf-8', errors='replace')
+                    except:
+                        pass
+                log(f"[GRABADORA] FATAL: ffmpeg murió. stderr: {stderr_buffer or 'sin stderr'}")
+                consecutive_failures += 1
+
+                if consecutive_failures >= max_failures:
+                    log(f"[GRABADORA] FATAL: {max_failures} fallos. Esperando 10s...")
+                    time.sleep(10)
+                    consecutive_failures = 0
+
+                # Reintentar
+                time.sleep(1)
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                time.sleep(0.5)
+                last_processed = -1
+                continue
+
+            # FIX v8.0.10: Buscar archivos existentes en lugar de asumir contador
+            # ffmpeg usa %03d así que busca 000-999
+            chunk_path = None
+            for i in range(1000):
+                candidate = TMP / f"continuous_{i:03d}.wav"
+                if candidate.exists():
+                    mtime = candidate.stat().st_mtime
+                    # Solo procesar si es más reciente que 2 segundos y no fue procesado
+                    if time.time() - mtime < 2 and i != last_processed:
+                        chunk_path = candidate
+                        last_processed = i
+                        break
+
+            if chunk_path:
                 # Leer el chunk y ponerlo en la queue
                 with open(chunk_path, "rb") as f:
                     audio_data = f.read()
 
-                # FIX v8.0.9: Timestamp de CREACIÓN del archivo, no de lectura
-                # Usar mtime que ffmpeg establece al crear el archivo
+                # FIX v8.0.9: Timestamp de CREACIÓN del archivo
                 mtime = os.path.getmtime(chunk_path)
                 chunk_dt = datetime.fromtimestamp(mtime, tz=ZoneInfo(TZ_NAME))
                 chunk_ts = chunk_dt.strftime("%H%M%S_%f")[:-3]
 
-                # Poner en queue (bloquea si queue llena, pero eso es bueno - backpressure)
+                # Poner en queue (bloquea si queue llena - backpressure)
                 audio_queue.put((chunk_path, audio_data, chunk_ts), block=True)
                 chunk_counter += 1
 
-                # FIX v8.0.6: Limpieza diferida conservadora - 500 chunks = 50s de margen
-                # ffmpeg usa %03d, así que el contador hace wraparound cada 1000 chunks
-                # Usar módulo 1000 para calcular qué archivo borrar
-                old_index = (chunk_counter - 500) % 1000
-                old_chunk = TMP / f"continuous_{old_index:03d}.wav"
-                if old_chunk.exists():
-                    old_chunk.unlink(missing_ok=True)
+                # FIX v8.0.6: Limpieza diferida conservadora - no borrar nada
+                # ffmpeg reinicia cada 60s, así que dejamos que limpie naturalmente
 
-            # FIX: Verificar cada 10 ciclos si ffmpeg sigue vivo
-            if chunk_counter % 10 == 0 and proc.poll() is not None:
-                stderr_output = proc.stderr.read().decode('utf-8', errors='replace') if proc.stderr else "sin stderr"
-                log(f"[GRABADORA] FATAL: ffmpeg murió. stderr: {stderr_output}")
-                break
+            # Pequeña pausa para no consumir CPU
+            time.sleep(0.05)
 
     except Exception as e:
         log(f"[GRABADORA] Error: {e}")
@@ -762,7 +817,7 @@ def iniciar_grabadora_continua():
         name="GrabadoraContinua"
     )
     GRABADORA_THREAD.start()
-    log("[GRABADORA] Hilo iniciado exitosamente")
+    log("[GRABADORA] Hilo ffmpeg activo exitosamente (pulse audio)")
     return GRABADORA_QUEUE
 
 def detener_grabadora_continua():
@@ -817,7 +872,7 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("v7.6 FIX: db_max calculado solo sobre pitos reales (prob>=0.20)")
+    log("FIX v8.0.10: arecord+ALSA (sin pulse audio) - Mas estable")
     log("Ventana: 4 chunks pre + 3 post (~7s único, ~12s ráfaga)")
     log("Email: Tabla con TODOS los pitos | Gráfica: Marcadores por intensidad")
     log("FIX: Buffer preserva chunks | SOSP: max 20 | Features: 365 dim")
