@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-WATCHDOG v1.0 - Vigila el monitor forense y lo reinicia si se congela
+WATCHDOG v1.1 - Vigila el monitor forense y lo reinicia si se congela
 Detecta:
   - Log file sin actualizacion por > 3 minutos
   - No se crean continuous_*.wav por > 2 minutos
@@ -8,6 +8,8 @@ Detecta:
 
 El monitor (monitor_ml.py) tiene reinicio preventivo cada 60s que evita
 la mayoria de congelamientos. El watchdog actua como respaldo adicional.
+
+FIX v1.1: Kill por PID individual + cleanup de ffmpeg zombie en proot
 """
 import os, sys, time, subprocess
 from pathlib import Path
@@ -94,17 +96,35 @@ def get_newest_continuous_time():
         return None
 
 def kill_monitor():
-    """Mata el proceso monitor y limpia PID file"""
+    """Mata el proceso monitor y limpia PID file (FIX v1.1: kill directo + cleanup ffmpeg)"""
     pid = get_pid_from_file()
     if pid and process_is_running(pid):
-        log(f"Matando proceso {pid}...")
+        log(f"Matando proceso monitor {pid}...")
         try:
-            os.kill(pid, 9)  # SIGKILL
-        except:
+            os.kill(pid, 9)  # SIGKILL directo
+        except Exception as e:
+            log(f"Error matando monitor: {e}")
+
+    # Fallback: pkill por nombre
+    subprocess.run(["pkill", "-9", "-f", "monitor_ml.py"],
+                   capture_output=True, timeout=5, check=False)
+
+    # FIX v1.1: Matar ffmpeg zombie por PID individual
+    # Scan /proc para encontrar procesos ffmpeg de pulse
+    import glob
+    for proc_dir in glob.glob("/proc/[0-9]*"):
+        p = proc_dir.split("/")[-1]
+        try:
+            cmdline = open(f"{proc_dir}/cmdline", "rb").read().decode("utf-8", errors="ignore")
+            if "ffmpeg" in cmdline and "pulse" in cmdline and "continuous" in cmdline:
+                log(f"Matando ffmpeg zombie PID={p}")
+                os.kill(int(p), 9)
+        except Exception:
             pass
 
-    # Matar cualquier instancia de monitor_ml.py
-    subprocess.run(["pkill", "-9", "-f", "monitor_ml.py"], check=False)
+    # Fallback: pkill de ffmpeg pulse
+    subprocess.run(["pkill", "-9", "-f", "ffmpeg.*pulse.*continuous"],
+                   capture_output=True, timeout=5, check=False)
 
     # Limpiar PID file
     if PID_FILE.exists():
@@ -114,6 +134,12 @@ def kill_monitor():
 def start_monitor():
     """Inicia el monitor usando python3 directo"""
     log("Iniciando monitor...")
+    # FIX v1.1: Limpiar continuous_*.wav viejos antes de iniciar
+    for old in TMP.glob("continuous_*.wav"):
+        try:
+            old.unlink()
+        except Exception:
+            pass
     subprocess.Popen(
         ["python3", str(MONITOR_SCRIPT)],
         stdout=subprocess.DEVNULL,

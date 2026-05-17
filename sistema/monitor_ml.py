@@ -42,11 +42,11 @@ FIX v8.0.9:
   - Timestamp usa mtime del archivo (cuando ffmpeg GRABÓ)
   - Fix: hora de captura real, no hora de procesamiento
 
-FIX v8.0.10:
-  - Reemplaza ffmpeg+pulse por arecord+ALSA (más estable en Android/UserLAnd)
-  - Grabación de 1 segundo por iteración - detecta fallos rápido
-  - Reintento automático tras fallos consecutivos
-  - Elimina dependencia de servidor pulse audio que se duerme
+FIX v8.0.11:
+  - FIX CRITICO: proc.terminate()/wait() se congela en proot/Android
+  - Usa process groups (start_new_session=True) + kill de grupo completo
+  - Subproceso para matar ffmpeg zombie: pkill --parent <pid>
+  - Sin pipes en Popen (usa DEVNULL) para evitar bloqueo de buffers
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -672,13 +672,16 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     Escribe micro-chunks de chunk_ms (default 100ms) a la queue.
     Nunca se detiene, nunca pierde audio.
     FIX v8.0.10: Reinicio preventivo + heartbeat para watchdog
+    FIX v8.0.11: Process groups para evitar congelamiento en proot
     """
     log("[GRABADORA] Iniciando grabación continua 24/7...")
-    log("[GRABADORA] FIX v8.0.10: Reinicio preventivo cada 60s + heartbeat")
+    log("[GRABADORA] FIX v8.0.11: Reinicio preventivo cada 180s + process groups")
 
-    # FIX v8.0.10: Reiniciar ffmpeg cada 60 segundos PREVENTIVAMENTE
-    # Esto evita que se congele después de horas de operación
-    RESTART_INTERVAL_SECONDS = 60
+    # FIX v8.0.11: Reinicio preventivo cada 180s (3min) - antes 60s causaba cortes
+    # Los reinicios frecuentes cortaban silbatos. 180s reduce interrupciones 3x
+    # El fix v8.0.11 de process groups asegura que si ffmpeg se congela,
+    # el kill funciona correctamente en proot sin trabar el hilo
+    RESTART_INTERVAL_SECONDS = 180
     RESTART_MARGIN_SECONDS = 5  # Margen para reinicio limpio
 
     # Usar ffmpeg con output segmentado cada chunk_ms milisegundos
@@ -700,24 +703,75 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     stderr_buffer = ""  # Buffer para stderr
     last_processed = -1  # último índice procesado
 
+    def kill_ffmpeg_process(p):
+        """
+        FIX v8.0.11: Mata ffmpeg de forma segura en proot/Android.
+        Usa process groups + pkill como fallback.
+        NUNCA llama proc.wait() directamente — se congela en proot.
+        """
+        if p is None:
+            return
+        pgid = None
+        try:
+            pgid = os.getpgid(p.pid)
+        except (ProcessLookupError, OSError):
+            pgid = None
+
+        # Intentar matar por process group primero
+        if pgid:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                pass
+
+        # Intentar kill directo (puede fallar en proot pero no bloquea)
+        try:
+            os.kill(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, OSError):
+            pass
+
+        # Fallback: usar subprocess para pkill de hijos
+        try:
+            subprocess.run(
+                ["pkill", "-9", "--parent", str(p.pid)],
+                capture_output=True, timeout=3
+            )
+        except Exception:
+            pass
+
+        # También matar cualquier ffmpeg zombie de pulse
+        try:
+            subprocess.run(
+                ["pkill", "-9", "-f", "ffmpeg.*pulse.*continuous"],
+                capture_output=True, timeout=3
+            )
+        except Exception:
+            pass
+
     try:
-        # Iniciar primer proceso ffmpeg
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # Iniciar primer proceso ffmpeg con process group propio
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            start_new_session=True  # FIX v8.0.11: process group propio
+        )
         time.sleep(0.5)  # Esperar inicio
 
         while not stop_event.is_set():
-            # FIX v8.0.10: Reinicio preventivo
+            # FIX v8.0.10/11: Reinicio preventivo con kill seguro
             if time.time() >= restart_time:
                 log(f"[GRABADORA] Reinicio preventivo (cada {RESTART_INTERVAL_SECONDS}s)...")
                 if proc:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                time.sleep(0.5)
+                    kill_ffmpeg_process(proc)
+                time.sleep(1)  # Margen extra después de kill
                 # Reiniciar comando
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    start_new_session=True
+                )
                 time.sleep(0.5)  # Esperar inicio
                 restart_time = time.time() + RESTART_INTERVAL_SECONDS
                 consecutive_failures = 0
@@ -747,7 +801,12 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
 
                 # Reintentar
                 time.sleep(1)
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    start_new_session=True
+                )
                 time.sleep(0.5)
                 last_processed = -1
                 continue
@@ -795,7 +854,7 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 pass
     finally:
         if proc:
-            proc.terminate()
+            kill_ffmpeg_process(proc)
         log("[GRABADORA] Detenida")
 
 # Variable global para control del hilo grabador
