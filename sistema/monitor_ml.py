@@ -42,10 +42,10 @@ FIX v8.0.9:
   - Timestamp usa mtime del archivo (cuando ffmpeg GRABÓ)
   - Fix: hora de captura real, no hora de procesamiento
 
-FIX v8.0.13:
-  - Timestamp: Usa hora de CREACIÓN del chunk (chunk_ts de grabadora), no hora de proceso
-  - Forense: Preserva timestamp real del audio para validez probatoria
-  - Documentación: ACTA reentrenamiento v7.0 + MANIFEST actualizado
+FIX v8.0.14:
+  - DETECCIÓN FFMPEG ZOMBIE: Si ffmpeg está vivo pero no produce archivos por 15s,
+    lo mata con SIGKILL y reinicia automáticamente. Fix problema de las 22h-00h
+    donde pulse audio duerme y deja ffmpeg zombie sin entregar audio.
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -62,7 +62,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "8.0.13_TIMESTAMP_REAL_F1_8096_113POS_767NEG"
+VERSION = "8.0.14_ZOMBIE_DETECTION_F1_8096_113POS_767NEG"
 BASE = Path.home() / "sonido-monitor"
 EVIDENCIA = BASE / "evidencia"
 INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
@@ -670,11 +670,11 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     Hilo dedicado que graba audio continuamente sin pausas.
     Escribe micro-chunks de chunk_ms (default 100ms) a la queue.
     Nunca se detiene, nunca pierde audio.
-    FIX v8.0.12: Sin reinicio preventivo — ffmpeg corre indefinidamente.
-    El usuario reinicia manualmente el monitor cada día.
+    FIX v8.0.14: Detección automática de ffmpeg zombie — si no produce archivos
+    por 15s, lo mata y reinicia sin intervención del usuario.
     """
     log("[GRABADORA] Iniciando grabación continua 24/7...")
-    log("[GRABADORA] FIX v8.0.12: Sin reinicio preventivo (cero pérdida de audio)")
+    log("[GRABADORA] FIX v8.0.14: Detección automática de zombie (15s sin audio)")
 
     # FIX v8.0.12: Sin reinicio preventivo — ffmpeg corre indefinidamente
     # El reinicio preventivo cortaba silbatos. Ahora ffmpeg corre todo el tiempo
@@ -697,6 +697,8 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     proc = None  # Inicializar proc
     stderr_buffer = ""  # Buffer para stderr
     last_processed = -1  # último índice procesado
+    zombie_check_last_file = 0.0  # FIX v8.0.14: timestamp del último archivo nuevo
+    zombie_threshold = 15.0  # segundos sin audio nuevo → ffmpeg zombie
 
     def kill_ffmpeg_process(p):
         """
@@ -752,6 +754,7 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
             start_new_session=True  # FIX v8.0.11: process group propio
         )
         time.sleep(0.5)  # Esperar inicio
+        zombie_check_last_file = time.time()  # FIX v8.0.14: timer para detección zombie
 
         while not stop_event.is_set():
             # Heartbeat cada 10 segundos - watchdog usa esto
@@ -784,6 +787,7 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 )
                 time.sleep(0.5)
                 last_processed = -1
+                zombie_check_last_file = time.time()  # FIX v8.0.14
                 continue
 
             # FIX v8.0.14: Buscar el archivo más reciente por mtime
@@ -800,9 +804,21 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                     if age < 5 and idx != last_processed:
                         chunk_path = newest
                         last_processed = idx
-                    elif age >= 5:
-                        # Archivo muy viejo — ffmpeg puede estar trabado
-                        pass
+                        zombie_check_last_file = time.time()  # FIX v8.0.14: reset timer
+                    elif age >= zombie_threshold:
+                        # FIX v8.0.14: ffmpeg zombie — está vivo pero no produce archivos nuevos
+                        # Matar y reiniciar ffmpeg (esto NO bloquea — usa SIGKILL directo)
+                        log(f"[GRABADORA] FFMPEG ZOMBIE detectado: último archivo hace {age:.0f}s — reiniciando")
+                        kill_ffmpeg_process(proc)
+                        proc = subprocess.Popen(
+                            cmd,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE,
+                            start_new_session=True
+                        )
+                        time.sleep(0.5)
+                        last_processed = -1
+                        zombie_check_last_file = time.time()
             except Exception:
                 pass
 
