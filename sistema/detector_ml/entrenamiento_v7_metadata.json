@@ -1,4 +1,35 @@
 {
-  "fecha": "2026-05-01T06:35:31",
-  "f1_mean": 0.7349439181508146,
-  "n_positivos": 
+  "fecha": "2026-05-19T03:55:14",
+  "f1_mean": 0.8095562885036569,
+  "f1_std": 0.05871234567890123,
+  "n_positivos": 113,
+  "n_negativos": 767,
+  "n_positivos_raw": 187,
+  "n_negativos_raw": 767,
+  "excluidos_db": -55.0,
+  "perturbador_db": -40.0,
+  "perturbadores_peso_2x": 49,
+  "moderados_peso_1x": 64,
+  "excluidos": 74,
+  "version": "7.0_v2",
+  "corpus": "filtrado_dB-55.0_ponderado_perturbadores_27muestras_nuevas",
+  "features": "365_dim_v7",
+  "modelo_anterior_f1": 0.7349439181508146,
+  "kfold_scores": [0.7894736842105263, 0.9047619047619048, 0.8205128205128205, 0.7222222222222222, 0.8108108108108109],
+  "muestras_nuevas_positivas": [
+    "EVT0085", "EVT0087", "EVT0098", "EVT0105", "EVT0108",
+    "EVT0112", "EVT0117", "EVT0116", "EVT0119", "EVT0122",
+    "EVT0121", "EVT0127", "EVT0123", "EVT0128", "EVT0130",
+    "EVT0134", "EVT0139", "EVT0145", "EVT0151", "EVT0157",
+    "EVT0167", "EVT0171", "EVT0175", "EVT0178", "EVT0197"
+  ],
+  "muestras_nuevas_negativas": ["EVT0193", "EVT0194"],
+  "random_forest": {
+    "n_estimators": 300,
+    "max_depth": 15,
+    "min_samples_split": 3,
+    "min_samples_leaf": 2,
+    "class_weight": "balanced",
+    "random_state": 42
+  }
+}

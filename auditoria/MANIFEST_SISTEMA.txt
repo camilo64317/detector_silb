@@ -1,20 +1,16 @@
 # MANIFEST_SISTEMA.txt - Hashes SHA-256 de archivos críticos del sistema
-# Sistema Forense de Monitoreo Acústico Judicial v7.8
-# Generado: 2026-05-10 (Post-EVT0089 Madurez)
-#
+# Sistema Forense de Monitoreo Acústico Judicial v8.0.13
+# Generado: 2026-05-19 (Reentrenamiento v7.0_v2 + Fix timestamp)
+# Modelo: F1=0.8096 (113 pos + 767 neg)
 
-# Código principal de monitoreo
-42fdf90a8268f7a94e302e846233252fa7d9ceef601eee8acdc1e4efc70f05ce | sistema/monitor_ml.py | sistema/monitor_ml.py
-f1ac7bef229a4e3ebff83d3d3faf68b18509c8b7755e386a88fe7eae2eb45cec | sistema/detector.py | sistema/detector.py
-
-# Modelo ML y features
-3693b27eb9e675579a46e6798679ee8b5debc5f334c87b7e7da972d143791986 | sistema/detector_ml/features_exquisitos.py | sistema/detector_ml/features_exquisitos.py
-b7078039d156e736db263a523ca6df23bb405a685f79d39d12c21f5f4b6ec1ee | sistema/detector_ml/modelo_v6_4_fundacional.pkl | sistema/detector_ml/modelo_v6_4_fundacional.pkl
-
-# Auditoría y verificación forense
-a7d8d9ca677efb9e0729c7283eeae4424985ed0e193293197fe9184af5833356 | auditoria/firma_digital.py | auditoria/firma_digital.py
-ac509de541ec9257c623d9f3859ca3db650c082c07413626c9eddfde4eb74f24 | auditoria/verificar_integridad.py | auditoria/verificar_integridad.py
-c1d2f05f597ee3e6f1c25a41dc2fa701e7d2d9ce809432506c801196e18de359 | auditoria/ACTA_EVT89.txt | auditoria/ACTA_EVT89.txt
-
-# Interfaz web (Hugging Face Spaces)
-dd83039665045e43ac1a5d68fe6fa4bd8e2cf42d6debc6d6022e5780a555c61e | web/app.py | web/app.py
+b42e6c9710c29694a33ccf8b4535637b8f49cef011a341323bf9e966c14913f3 | sistema/monitor_ml.py
+f1ac7bef229a4e3ebff83d3d3faf68b18509c8b7755e386a88fe7eae2eb45cec | sistema/detector.py
+d274871ffbded4978eedc56add541bcfd2f5ad6c0dab4baf63ec028603e733a4 | sistema/detector_ml/modelo_v7_0_ponderado.pkl
+ff910038df2e34c793bc4ef73406334b063eeee2409d1f3892bcd7655dd5a24e | sistema/detector_ml/modelo_v7_0_ponderado_backup.pkl
+1cd928ce52b44a3280c8851ff033285bf6f3796a0f217cb73f292f6001bf1fea | sistema/detector_ml/features_exquisitos_v7.py
+3693b27eb9e675579a46e6798679ee8b5debc5f334c87b7e7da972d143791986 | sistema/detector_ml/features_exquisitos.py
+148d746694dd4e915e50805049b51bc068c8b96e8af57ee9a8ec868c2d27a5e8 | sistema/detector_ml/entrenamiento_v7_metadata.json
+a7d8d9ca677efb9e0729c7283eeae4424985ed0e193293197fe9184af5833356 | auditoria/firma_digital.py
+ac509de541ec9257c623d9f3859ca3db650c082c07413626c9eddfde4eb74f24 | auditoria/verificar_integridad.py
+05a8caf878650322b428217e45b71c89b0962fb90b99703f8a9c6e1d05b92c4c | auditoria/ACTA_REENTRENAMIENTO_20260519.txt
+5c80165a994a6682680850c457f58e219edfa4e01022b2309f37dd1346c10497 | web/app.py

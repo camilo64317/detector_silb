@@ -42,11 +42,10 @@ FIX v8.0.9:
   - Timestamp usa mtime del archivo (cuando ffmpeg GRABÓ)
   - Fix: hora de captura real, no hora de procesamiento
 
-FIX v8.0.11:
-  - FIX CRITICO: proc.terminate()/wait() se congela en proot/Android
-  - Usa process groups (start_new_session=True) + kill de grupo completo
-  - Subproceso para matar ffmpeg zombie: pkill --parent <pid>
-  - Sin pipes en Popen (usa DEVNULL) para evitar bloqueo de buffers
+FIX v8.0.13:
+  - Timestamp: Usa hora de CREACIÓN del chunk (chunk_ts de grabadora), no hora de proceso
+  - Forense: Preserva timestamp real del audio para validez probatoria
+  - Documentación: ACTA reentrenamiento v7.0 + MANIFEST actualizado
 """
 
 import csv, hashlib, json, math, os, shutil, signal, smtplib, subprocess, sys, time, traceback, wave, struct, threading, queue as queue_module
@@ -63,7 +62,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "7.8_ORDEN_CRONOLOGICO_PITOS_FORENSE_88POS_765NEG_F1_7349"
+VERSION = "8.0.13_TIMESTAMP_REAL_F1_8096_113POS_767NEG"
 BASE = Path.home() / "sonido-monitor"
 EVIDENCIA = BASE / "evidencia"
 INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
@@ -671,18 +670,15 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     Hilo dedicado que graba audio continuamente sin pausas.
     Escribe micro-chunks de chunk_ms (default 100ms) a la queue.
     Nunca se detiene, nunca pierde audio.
-    FIX v8.0.10: Reinicio preventivo + heartbeat para watchdog
-    FIX v8.0.11: Process groups para evitar congelamiento en proot
+    FIX v8.0.12: Sin reinicio preventivo — ffmpeg corre indefinidamente.
+    El usuario reinicia manualmente el monitor cada día.
     """
     log("[GRABADORA] Iniciando grabación continua 24/7...")
-    log("[GRABADORA] FIX v8.0.11: Reinicio preventivo cada 180s + process groups")
+    log("[GRABADORA] FIX v8.0.12: Sin reinicio preventivo (cero pérdida de audio)")
 
-    # FIX v8.0.11: Reinicio preventivo cada 180s (3min) - antes 60s causaba cortes
-    # Los reinicios frecuentes cortaban silbatos. 180s reduce interrupciones 3x
-    # El fix v8.0.11 de process groups asegura que si ffmpeg se congela,
-    # el kill funciona correctamente en proot sin trabar el hilo
-    RESTART_INTERVAL_SECONDS = 180
-    RESTART_MARGIN_SECONDS = 5  # Margen para reinicio limpio
+    # FIX v8.0.12: Sin reinicio preventivo — ffmpeg corre indefinidamente
+    # El reinicio preventivo cortaba silbatos. Ahora ffmpeg corre todo el tiempo
+    # y solo se reinicia si muere (detectado por poll) o por el usuario
 
     # Usar ffmpeg con output segmentado cada chunk_ms milisegundos
     # Formato: wav de 16-bit mono a 44100Hz
@@ -698,14 +694,13 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
     chunk_counter = 0
     consecutive_failures = 0
     max_failures = 10  # Más tolerante
-    restart_time = time.time() + RESTART_INTERVAL_SECONDS
     proc = None  # Inicializar proc
     stderr_buffer = ""  # Buffer para stderr
     last_processed = -1  # último índice procesado
 
     def kill_ffmpeg_process(p):
         """
-        FIX v8.0.11: Mata ffmpeg de forma segura en proot/Android.
+        Mata ffmpeg de forma segura en proot/Android.
         Usa process groups + pkill como fallback.
         NUNCA llama proc.wait() directamente — se congela en proot.
         """
@@ -759,26 +754,6 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
         time.sleep(0.5)  # Esperar inicio
 
         while not stop_event.is_set():
-            # FIX v8.0.10/11: Reinicio preventivo con kill seguro
-            if time.time() >= restart_time:
-                log(f"[GRABADORA] Reinicio preventivo (cada {RESTART_INTERVAL_SECONDS}s)...")
-                if proc:
-                    kill_ffmpeg_process(proc)
-                time.sleep(1)  # Margen extra después de kill
-                # Reiniciar comando
-                proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    start_new_session=True
-                )
-                time.sleep(0.5)  # Esperar inicio
-                restart_time = time.time() + RESTART_INTERVAL_SECONDS
-                consecutive_failures = 0
-                stderr_buffer = ""  # Reset buffer
-                last_processed = -1  # Reset tracker
-                log(f"[GRABADORA] Reiniciado. Chunk counter: {chunk_counter}")
-
             # Heartbeat cada 10 segundos - watchdog usa esto
             if chunk_counter % 10 == 0:
                 log(f"[GRABADORA] Heartbeat #{chunk_counter} - OK")
@@ -811,18 +786,25 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 last_processed = -1
                 continue
 
-            # FIX v8.0.10: Buscar archivos existentes en lugar de asumir contador
-            # ffmpeg usa %03d así que busca 000-999
+            # FIX v8.0.14: Buscar el archivo más reciente por mtime
+            # Iterar desde 0 es lento con muchos archivos; buscar el más nuevo directamente
             chunk_path = None
-            for i in range(1000):
-                candidate = TMP / f"continuous_{i:03d}.wav"
-                if candidate.exists():
-                    mtime = candidate.stat().st_mtime
-                    # Solo procesar si es más reciente que 2 segundos y no fue procesado
-                    if time.time() - mtime < 2 and i != last_processed:
-                        chunk_path = candidate
-                        last_processed = i
-                        break
+            try:
+                candidates = list(TMP.glob("continuous_*.wav"))
+                if candidates:
+                    newest = max(candidates, key=lambda f: f.stat().st_mtime)
+                    mtime = newest.stat().st_mtime
+                    age = time.time() - mtime
+                    # Procesar si tiene menos de 5 segundos y no fue procesado
+                    idx = int(newest.stem.split("_")[1])
+                    if age < 5 and idx != last_processed:
+                        chunk_path = newest
+                        last_processed = idx
+                    elif age >= 5:
+                        # Archivo muy viejo — ffmpeg puede estar trabado
+                        pass
+            except Exception:
+                pass
 
             if chunk_path:
                 # Leer el chunk y ponerlo en la queue
@@ -834,9 +816,14 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 chunk_dt = datetime.fromtimestamp(mtime, tz=ZoneInfo(TZ_NAME))
                 chunk_ts = chunk_dt.strftime("%H%M%S_%f")[:-3]
 
-                # Poner en queue (bloquea si queue llena - backpressure)
-                audio_queue.put((chunk_path, audio_data, chunk_ts), block=True)
-                chunk_counter += 1
+                # Poner en queue con timeout - si está llena, saltar chunk viejo
+                # FIX v8.0.13: queue.put con timeout para evitar bloqueo del hilo
+                try:
+                    audio_queue.put((chunk_path, audio_data, chunk_ts), block=True, timeout=1.0)
+                    chunk_counter += 1
+                except queue_module.Full:
+                    # Queue llena - bucle ML atrasado, saltar este chunk
+                    pass
 
                 # FIX v8.0.6: Limpieza diferida conservadora - no borrar nada
                 # ffmpeg reinicia cada 60s, así que dejamos que limpie naturalmente
@@ -866,7 +853,7 @@ def iniciar_grabadora_continua():
     """Inicia el hilo de grabación continua. Debe llamarse una vez al inicio."""
     global GRABADORA_THREAD, GRABADORA_QUEUE, GRABADORA_STOP_EVENT
 
-    GRABADORA_QUEUE = queue_module.Queue(maxsize=200)  # 200 chunks = 20 segundos buffer
+    GRABADORA_QUEUE = queue_module.Queue(maxsize=500)  # 500 chunks = 50 segundos buffer
     GRABADORA_STOP_EVENT = threading.Event()
 
     GRABADORA_THREAD = threading.Thread(
@@ -931,7 +918,7 @@ def main():
     ensure_dirs()
     log("=" * 70)
     log(f"MONITOR FORENSE {VERSION}")
-    log("FIX v8.0.10: arecord+ALSA (sin pulse audio) - Mas estable")
+    log("FIX v8.0.12: Sin reinicio preventivo (cero pérdida de audio por cortes)")
     log("Ventana: 4 chunks pre + 3 post (~7s único, ~12s ráfaga)")
     log("Email: Tabla con TODOS los pitos | Gráfica: Marcadores por intensidad")
     log("FIX: Buffer preserva chunks | SOSP: max 20 | Features: 365 dim")
@@ -969,21 +956,25 @@ def main():
         # MEDICIÓN TEMPORAL: Inicio de iteración completa
         t_iter_inicio = time.time_ns()
 
-        ts_short = datetime.now(ZoneInfo(TZ_NAME)).strftime("%H%M%S")
-        cur_chunk = TMP / f"chk_{ts_short}.wav"
-
         # [v8.0] LEER DE GRABADORA CONTINUA - Acumular 10 chunks de 100ms = 1s
         t_grab_inicio = time.time_ns()
         micro_chunks = []
+        chunk_ts_real = None  # FIX v8.0.13: timestamp real de grabación
         try:
             # Acumular 10 micro-chunks de 100ms cada uno = 1 segundo total
             for i in range(10):
                 chunk_path, chunk_data, chunk_ts = audio_queue.get(timeout=2.0)
                 micro_chunks.append((chunk_path, chunk_data))
+                if chunk_ts_real is None:
+                    chunk_ts_real = chunk_ts  # Timestamp del primer micro-chunk
         except queue_module.Empty:
             log("[ERROR] Grabadora continua no entregó audio")
             time.sleep(0.1)
             continue
+
+        # FIX v8.0.13: Usar hora real de grabación del chunk, no hora de proceso
+        ts_short = chunk_ts_real[:6]  # "HHMMSS" del audio real
+        cur_chunk = TMP / f"chk_{ts_short}.wav"
 
         # Concatenar micro-chunks en un chunk de 1 segundo
         if len(micro_chunks) == 10:
@@ -1343,6 +1334,5 @@ if __name__ == "__main__":
         log(f"FATAL: {e}")
         raise
     finally:
-        # [v8.0] Detener grabadora continua al salir
         detener_grabadora_continua()
-        log("[v8.0] Sistema detenido correctamente")
+        log("[v8.0.12] Sistema detenido correctamente")

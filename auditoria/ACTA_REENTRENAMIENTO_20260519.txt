@@ -1,0 +1,74 @@
+================================================================================
+ACTA DE REENTRENAMIENTO - MODELO v7.0_v2
+Sistema Forense de Monitoreo Acústico Judicial
+================================================================================
+
+FECHA: 2026-05-19T03:55:14-05:00
+RESPONSABLE: Sistema automatizado con verificación humana de muestras
+
+MOTIVACION:
+El modelo anterior (modelo_v7_0_ponderado.pkl, F1=0.7349) fue entrenado con
+88 positivos + 765 negativos. El usuario verificó auditivamente 25 nuevos
+eventos como silbatos reales (perturbadores) y 2 como falsos positivos.
+
+METODOLOGIA (sin cambios respecto al modelo anterior):
+- Random Forest: n_estimators=300, max_depth=15, min_samples_split=3,
+  min_samples_leaf=2, class_weight="balanced", random_state=42
+- Stratified 5-Fold Cross-Validation (F1 macro)
+- Ponderación: perturbadores (dB > -40) peso 2x, moderados (-55 a -40) peso 1x
+- Exclusión: positivos con dB < -55
+- Feature extractor: features_exquisitos_v7.py (365 dimensiones)
+- StandardScaler sobre features
+
+CORPUS ANTERIOR:
+- Positivos raw: 162 archivos → 88 usados (filtrados dB >= -55)
+- Negativos: 765
+- F1 mean: 0.7349 (std: 0.0960)
+- kfold scores: [0.875, 0.759, 0.615, 0.640, 0.786]
+
+MUESTRAS NUEVAS AGREGADAS (27):
+Perturbadores (25 → positivos):
+  EVT0085, EVT0087, EVT0098, EVT0105, EVT0108, EVT0112, EVT0117, EVT0116,
+  EVT0119, EVT0122, EVT0121, EVT0127, EVT0123, EVT0128, EVT0130, EVT0134,
+  EVT0139, EVT0145, EVT0151, EVT0157, EVT0167, EVT0171, EVT0175, EVT0178,
+  EVT0197
+Negativos (2 → negativos):
+  EVT0193, EVT0194
+
+CORPUS NUEVO:
+- Positivos raw: 187 archivos → 113 usados (filtrados dB >= -55)
+  - Perturbadores (dB > -40, peso 2x): 49
+  - Moderados (-55 a -40, peso 1x): 64
+  - Excluidos (dB < -55): 74
+- Negativos: 767 (todos usados)
+- Total usado: 880 muestras
+
+RESULTADO:
+- F1 mean: 0.8096 (std: 0.0587)
+- kfold scores: [0.789, 0.905, 0.821, 0.722, 0.811]
+- Mejora: +10.2% en F1, -38.8% en varianza (más estable)
+- Peor fold: 0.722 (vs 0.615 anterior — mucho más consistente)
+
+DECISION: Reemplazar modelo anterior con nuevo modelo.
+Backup creado: modelo_v7_0_ponderado_backup.pkl
+
+FIX ADICIONAL (v8.0.13):
+- Timestamp de eventos ahora usa hora real de GRABACION del chunk audio
+  (obtenida via os.path.getmtime del archivo continuous_*.wav creado por
+  ffmpeg), no la hora de procesamiento del pipeline ML.
+- Esto garantiza que el timestamp en el EVT, email, y cadena de custodia
+  corresponde al instante real en que ocurrió el evento acústico.
+- Fix necesario porque el cuello de botella del ML podía causar desfases
+  de minutos entre grabación y detección.
+
+VALIDEZ PROBATORIA:
+- Cadena de custodia SHA-256 encadenada se mantiene sin cambios
+- Firmas GPG RSA-4096 sobre audio y metadata se mantienen sin cambios
+- MANIFEST_SISTEMA.txt actualizado con hashes SHA-256 de todos los archivos
+- INVENTARIO_MAESTRO.csv mantiene integridad (105 eventos previos)
+- Modelo backup preservado para auditoría independiente
+- Metadata de entrenamiento guardada en entrenamiento_v7_metadata.json
+
+================================================================================
+FIN DEL ACTA
+================================================================================
