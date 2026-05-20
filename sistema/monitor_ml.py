@@ -62,7 +62,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "8.0.14_ZOMBIE_DETECTION_F1_8096_113POS_767NEG"
+VERSION = "8.0.15_FIX_GLOB_PERF_ZOMBIE_F1_8096"
 BASE = Path.home() / "sonido-monitor"
 EVIDENCIA = BASE / "evidencia"
 INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
@@ -790,35 +790,40 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                 zombie_check_last_file = time.time()  # FIX v8.0.14
                 continue
 
-            # FIX v8.0.14: Buscar el archivo más reciente por mtime
-            # Iterar desde 0 es lento con muchos archivos; buscar el más nuevo directamente
+            # FIX v8.0.15: Buscar archivos NUEVOS por índice, NO por glob+stat
+            # glob() + max(stat()) en 6555+ archivos tarda 2.4s → grabadora no produce a tiempo
+            # ffmpeg produce continuous_NNN.wav con índice secuencial 000-999 cada ~100ms
+            # Solución: probar directamente el siguiente índice esperado (O(1), sin glob)
             chunk_path = None
             try:
-                candidates = list(TMP.glob("continuous_*.wav"))
-                if candidates:
-                    newest = max(candidates, key=lambda f: f.stat().st_mtime)
-                    mtime = newest.stat().st_mtime
-                    age = time.time() - mtime
-                    # Procesar si tiene menos de 5 segundos y no fue procesado
-                    idx = int(newest.stem.split("_")[1])
-                    if age < 5 and idx != last_processed:
-                        chunk_path = newest
-                        last_processed = idx
-                        zombie_check_last_file = time.time()  # FIX v8.0.14: reset timer
-                    elif age >= zombie_threshold:
-                        # FIX v8.0.14: ffmpeg zombie — está vivo pero no produce archivos nuevos
-                        # Matar y reiniciar ffmpeg (esto NO bloquea — usa SIGKILL directo)
-                        log(f"[GRABADORA] FFMPEG ZOMBIE detectado: último archivo hace {age:.0f}s — reiniciando")
-                        kill_ffmpeg_process(proc)
-                        proc = subprocess.Popen(
-                            cmd,
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.PIPE,
-                            start_new_session=True
-                        )
-                        time.sleep(0.5)
-                        last_processed = -1
+                next_idx = (last_processed + 1) % 1000
+                next_file = TMP / f"continuous_{next_idx:03d}.wav"
+
+                if next_file.exists():
+                    # Verificar que el archivo esté completo (ffmpeg ya cerró)
+                    # Esperar brevemente para que ffmpeg termine de escribir
+                    time.sleep(0.02)
+                    size_before = next_file.stat().st_size
+                    time.sleep(0.02)
+                    size_after = next_file.stat().st_size
+                    if size_before == size_after and size_before > 0:
+                        chunk_path = next_file
+                        last_processed = next_idx
                         zombie_check_last_file = time.time()
+                    # Si el tamaño cambió, ffmpeg aún escribe → esperar próxima iteración
+                elif time.time() - zombie_check_last_file > zombie_threshold:
+                    # FIX v8.0.14: ffmpeg zombie — no produce archivos nuevos
+                    log(f"[GRABADORA] FFMPEG ZOMBIE: sin archivo nueva por {time.time() - zombie_check_last_file:.0f}s — reiniciando")
+                    kill_ffmpeg_process(proc)
+                    proc = subprocess.Popen(
+                        cmd,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE,
+                        start_new_session=True
+                    )
+                    time.sleep(0.5)
+                    last_processed = -1
+                    zombie_check_last_file = time.time()
             except Exception:
                 pass
 

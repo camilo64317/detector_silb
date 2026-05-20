@@ -95,8 +95,23 @@ def get_newest_continuous_time():
         log(f"Error leyendo continuous: {e}")
         return None
 
+def kill_process_by_name(name_contains):
+    """Kill processes by scanning /proc (no pkill needed en proot)"""
+    import glob
+    killed = []
+    for proc_dir in glob.glob("/proc/[0-9]*"):
+        p = proc_dir.split("/")[-1]
+        try:
+            cmdline = open(f"{proc_dir}/cmdline", "rb").read().decode("utf-8", errors="ignore")
+            if name_contains in cmdline:
+                os.kill(int(p), 9)
+                killed.append(p)
+        except Exception:
+            pass
+    return killed
+
 def kill_monitor():
-    """Mata el proceso monitor y limpia PID file (FIX v1.1: kill directo + cleanup ffmpeg)"""
+    """Mata el proceso monitor y limpia PID file"""
     pid = get_pid_from_file()
     if pid and process_is_running(pid):
         log(f"Matando proceso monitor {pid}...")
@@ -105,26 +120,14 @@ def kill_monitor():
         except Exception as e:
             log(f"Error matando monitor: {e}")
 
-    # Fallback: pkill por nombre
-    subprocess.run(["pkill", "-9", "-f", "monitor_ml.py"],
-                   capture_output=True, timeout=5, check=False)
+    # Fallback: buscar por /proc (no hay pkill en proot)
+    for p in kill_process_by_name("monitor_ml.py"):
+        log(f"Monitor zombie PID={p} matado")
 
     # FIX v1.1: Matar ffmpeg zombie por PID individual
     # Scan /proc para encontrar procesos ffmpeg de pulse
-    import glob
-    for proc_dir in glob.glob("/proc/[0-9]*"):
-        p = proc_dir.split("/")[-1]
-        try:
-            cmdline = open(f"{proc_dir}/cmdline", "rb").read().decode("utf-8", errors="ignore")
-            if "ffmpeg" in cmdline and "pulse" in cmdline and "continuous" in cmdline:
-                log(f"Matando ffmpeg zombie PID={p}")
-                os.kill(int(p), 9)
-        except Exception:
-            pass
-
-    # Fallback: pkill de ffmpeg pulse
-    subprocess.run(["pkill", "-9", "-f", "ffmpeg.*pulse.*continuous"],
-                   capture_output=True, timeout=5, check=False)
+    for p in kill_process_by_name("ffmpeg.*pulse"):
+        log(f"ffmpeg zombie PID={p} matado")
 
     # Limpiar PID file
     if PID_FILE.exists():
