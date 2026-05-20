@@ -1,9 +1,9 @@
 # RESUMEN EJECUTIVO - TRANSFERENCIA LEGADO
-## Monitor Forense v8.0.13 - Reentrenamiento + Timestamp Real
+## Monitor Forense v8.0.15 - Reentrenamiento + Timestamp + Zombie + Perf
 
-**Fecha:** 2026-05-19  
+**Fecha:** 2026-05-20  
 **Sistema:** Monitor Forense Judicial con Cadena de Custodia SHA-256  
-**Versión Actual:** v8.0.13 (Reentrenamiento v7.0_v2 + Fix timestamp real de grabación)  
+**Versión Actual:** v8.0.15 (v7.0_v2 F1=0.8096 + timestamp real + zombie detection + perf fix)  
 **Estado:** Operativo - Modelo F1=0.8096 (113 pos + 767 neg)
 
 ---
@@ -14,17 +14,17 @@
 ```
 /home/userland/sonido-monitor/
 ├── sistema/
-│   ├── monitor_ml.py              # Núcleo del sistema (v8.0.11)
-│   ├── watchdog.py                # Watchdog v1.1 (reinicio automático + cleanup zombie)
+│   ├── monitor_ml.py              # Núcleo del sistema (v8.0.15)
+│   ├── watchdog.py                # Watchdog v1.2 (sin pkill, usa /proc)
 │   ├── detector.py                # Extracción de features y scoring
 │   ├── detector_ml/
-│   │   ├── modelo_v7_0_ponderado.pkl   # Modelo ML actual (F1=0.7349)
+│   │   ├── modelo_v7_0_ponderado.pkl   # Modelo ML actual (F1=0.8096)
 │   │   ├── features_exquisitos_v7.py   # Extracción de 365 features
 │   │   └── entrenamiento_v7_metadata.json
 │   ├── tmp/                       # Chunks temporales (continuous_*.wav)
 │   └── logs/maestro_ml.log        # Log principal
 ├── evidencia/
-│   ├── INVENTARIO_MAESTRO.csv     # Cadena de custodia (105 eventos)
+│   ├── INVENTARIO_MAESTRO.csv     # Cadena de custodia (212+ eventos)
 │   └── YYYYMMDD/                  # Carpetas por fecha
 ├── web/app.py                     # Hugging Face Space interface
 ├── iniciar-watchdog.sh            # Script inicio watchdog
@@ -34,12 +34,12 @@
 ### Flujo de Datos (v8.0)
 1. **Grabadora Continua** (hilo dedicado)
    - ffmpeg graba micro-chunks de 100ms
-   - Escribe a `tmp/continuous_XXX.wav`
-   - Coloca en `Queue(maxsize=200)`
-   - Limpieza diferida (mantiene últimos 500 chunks = 50s) **FIX v8.0.2**
+   - Escribe a `tmp/continuous_XXX.wav` (índice 000-999, cicla con `%03d`)
+   - El bucle busca el siguiente archivo por índice directo: O(1) **FIX v8.0.15**
+   - Limpieza diferida (mantiene todos los chunks)
 
 2. **Bucle Principal** (cada 1 segundo)
-   - Lee 10 micro-chunks de la queue
+   - Lee 10 micro-chunks de la queue (100ms cada uno = 1s total)
    - Concatena con ffmpeg → `tmp/chk_HHMMSS.wav`
    - Extrae features (365 dims) → ML
    - Si prob >= 0.35: Alerta + Guarda evidencia
@@ -91,19 +91,19 @@
 
 ## 3. HISTORIA DE COMMITS (GitHub)
 
-### Rama: `main` (antes `master`)
+### Rama: `main`
 
 | Commit | Mensaje | Descripción |
 |--------|---------|-------------|
-| `[por hacer]` | v8.0.13: Reentrenamiento + Fix timestamp | F1 0.73→0.81, timestamp real de grabación |
+| `261429f` | v8.0.15: FIX glob() en 6555 archivos (98% audio perdido) | Búsqueda O(1) por índice en lugar de glob+stat |
+| `2ba6d8c` | v8.0.14: FIX detección ffmpeg zombie (15s sin audio) | Reinicio automático con SIGKILL |
+| `9a44c53` | v8.0.13: Reentrenamiento + Fix timestamp | F1 0.73→0.81, timestamp real de grabación |
 | `0841d0b` | FIX v8.0.11: Reinicio 180s + Fix congelamiento proot | Process groups + pkill zombie |
 | `6d76566` | FIX v8.0.10: Reinicio preventivo + Watchdog | ffmpeg reinicia cada 60s + watchdog externo |
 | `a2ffb98` | v8.0.3 - FIX: Subida Hugging Face (campo vacío en CSV) | Fieldnames fijos + filtrado rows existentes |
-| `df6c02c` | v8.0.2 - FIX quirúrgico: captura y reporte de silbatos | Límite 20 chunks, cleanup 50s, CONFIG sin defaults |
+| `df6c02c` | v8.0.2 - FIX quirúrgico: captura y reporte de silbatos | Límite 20 chunks, cleanup 50s |
 | `d6e4217` | v8.0.1 - Protecciones contra múltiples instancias | FIX: PID file + limpieza de temporales |
 | `349abfa` | v8.0 - Corrección de token Hugging Face | Token actualizado a producción |
-| `59d980e` | CERTIFICADO v7.8 - Fase III | Documentación v8.0 implementada |
-| `53c6657` | UI Web v7.8 - Tema oscuro | Rediseño completo de interfaz |
 | `b375ff6` | v8.0 - Implementación grabadora continua 24/7 | FIX: Eliminación de gaps de audio (~556ms) |
 
 **Repositorio:** https://github.com/camilo64317/detector_silb.git
@@ -115,57 +115,45 @@
 ### Problema 1: Congelamiento de ffmpeg (Android/UserLAnd)
 **Causa:** Servidor pulse audio de Android se duerme, dejando ffmpeg zombie
 **Síntoma:** PID vivo pero 0 archivos continuous_*.wav, log congelado
-**Solución (v8.0.11):**
-- Process groups (start_new_session=True) para kill de grupo completo
-- `os.killpg(pgid, SIGKILL)` en lugar de `proc.terminate()/wait()`
-- Fallback: `pkill --parent <pid>` para limpiar hijos zombie
-- Reinicio preventivo cada **180s** (antes 60s) para reducir cortes de audio
-- Watchdog v1.1: escanea `/proc` para matar ffmpeg zombie por PID
-
-**Historial del problema:** v8.0.10 intentó reinicio preventivo cada 60s pero
-`proc.terminate()` + `proc.wait()` se congela en proot. v8.0.11 usa process
-groups + SIGKILL directo sin wait().
+**Solución (v8.0.14 + v8.0.11):**
+- v8.0.11: Process groups (start_new_session=True) + SIGKILL directo
+- v8.0.14: Detección automática — si no hay archivo nuevo por 15s, mata y reinicia ffmpeg
+- Watchdog v1.2: escanea `/proc` (NO usa `pkill` — no existe en proot)
 
 ### Problema 2: Gaps de Audio (~556ms)
 **Causa:** Entre grabaciones de 1 segundo había pausas donde se perdía audio
-**Síntoma:** Pitos cortados, detección incompleta
-**Solución (v8.0):**
-- Grabadora continua en hilo separado
-- Micro-chunks de 100ms sin pausa
-- Concatenación para ML
+**Solución (v8.0):** Grabadora continua en hilo separado, micro-chunks de 100ms
 
 ### Problema 3: Múltiples Instancias
-**Causa:** Usuario inició monitor sin verificar si ya corría
-**Síntoma:** Múltiples ffmpeg, contadores desincronizados, errores de concatenación
-**Solución (v8.0.1):**
-- Archivo PID `/tmp/.monitor.pid`
-- Verificación con `os.kill(pid, 0)`
-- Limpieza de temporales al inicio
-- Registro atexit para cleanup
+**Solución (v8.0.1):** PID file + verificación + cleanup
 
 ### Problema 4: Errores de Concatenación FFmpeg
-**Causa:** Grabadora eliminaba chunks a los 10s, bucle principal se atraseaba
-**Síntoma:** `[ERROR] Concatenando chunks: ffmpeg returned non-zero exit status 1`
-**Solución:**
-- Margen de limpieza: 100 chunks → 200 chunks (10s → 20s)
+**Solución:** Margen de limpieza ampliado
 
 ### Problema 5: Desajuste HF Upload
-**Causa:** Campo `secuencia_chunks` faltaba en upload a Hugging Face
-**Síntoma:** CSV local tenía 16 campos, HF tenía 15
-**Solución:** Agregado `secuencia_chunks` a `new_row` en `subir_a_huggingface()`
+**Solución:** Fieldnames fijos + campo `secuencia_chunks`
 
-### Problema 6: Timestamp del evento no corresponde a hora real de grabación
-**Causa:** `ts_short = datetime.now()` usaba la hora de **procesamiento** ML, no la de **grabación**. Con cuello de botella ML (minutos), el timestamp del EVT podía diferir del evento real.
-**Síntoma:** Hora del silbato en email/CSV/json no coincidía con instante real del audio.
-**Solución (v8.0.13):**
-- `ts_short = chunk_ts_real[:6]` — timestamp del micro-chunk de la grabadora continua
-- Se obtiene via `os.path.getmtime()` del archivo `continuous_*.wav` creado por ffmpeg
-- Preserva la hora real de grabación para validez probatoria judicial
+### Problema 6: Timestamp del evento no corresponde a hora real
+**Solución (v8.0.13):** Usa `chunk_ts_real[:6]` del archivo continuous_*.wav
 
-### Problema 7: Múltiples instancias de monitor compitiendo
-**Causa:** Shells de Claude anteriores lanzaban monitores sin verificar PID existente
-**Síntoma:** Varios ffmpeg escribiendo continuous_*.wav, colisiones en cola de audio
-**Solución:** `pkill -9 -f monitor_ml.py` + `pkill -9 -f ffmpeg.*pulse` antes de iniciar nuevo
+### Problema 7: **CRÍTICO — glob() con miles de archivos causaba 2.4s de delay (v8.0.15)**
+**Causa:** `TMP.glob("continuous_*.wav")` + `max(stat())` en 6555+ archivos tardaba 2.4 segundos por iteración. Esto causaba:
+- 98% del audio perdido ("no entregó audio")
+- Queue se llenaba → rezago de 50 minutos entre grabación y procesamiento
+- El modelo procesaba audio viejo → falsos negativos
+**Síntoma:** `tail -100 logs | grep ERROR` → 82 errores, 2 exitosos
+**Solución (v8.0.15):** En vez de escanear todo el directorio, buscar el siguiente archivo por índice directo:
+```python
+# ANTES (2.4s): glob(6555 archivos) + max(stat())
+# AHORA (<1ms): existe("continuous_042.wav") — O(1)
+next_idx = (last_processed + 1) % 1000
+next_file = TMP / f"continuous_{next_idx:03d}.wav"
+if next_file.exists(): ...
+```
+**Resultado:** 0 errores, procesando en tiempo real.
+
+### Problema 8: Watchdog crashea por `pkill` inexistente en proot
+**Solución (watchdog v1.2):** Reemplazar `pkill` con escaneo de `/proc` para matar procesos.
 
 ---
 
@@ -179,6 +167,9 @@ groups + SIGKILL directo sin wait().
 | Revertir a v7.x (pre-continua) | ❌ Rechazado | v8.0 funciona, solo necesita ajustes |
 | Agregar más perturbadores al corpus | ⏸️ Futuro | Seguir capturando muestras íntegras |
 | Fix timestamp para validez judicial | ✅ COMPLETADO | Usa mtime de continuous_*.wav (v8.0.13) |
+| Fix glob() con 6555 archivos (98% pérdida) | ✅ COMPLETADO | Búsqueda O(1) por índice (v8.0.15) |
+| Fix zombie ffmpeg auto-detección | ✅ COMPLETADO | Reinicio a los 15s sin audio (v8.0.14) |
+| Fix watchdog sin pkill | ✅ COMPLETADO | Usa /proc scan (watchdog v1.2) |
 
 ---
 
@@ -193,41 +184,35 @@ groups + SIGKILL directo sin wait().
 - **Negativos:** 767
 - **Features:** 365 dimensiones
 - **F1 Score:** 0.8096 (K-Fold CV) — antes: 0.7349
-- **F1 Std:** 0.0587 — antes: 0.0960 (más estable)
 - **kfold_scores:** [0.789, 0.905, 0.821, 0.722, 0.811]
-- **Backup:** `modelo_v7_0_ponderado_backup.pkl` (modelo anterior preservado)
-- **Documentación:** `auditoria/ACTA_REENTRENAMIENTO_20260519.txt`
+- **Backup:** `modelo_v7_0_ponderado_backup.pkl`
 
-### Extracción de Features
-- MFCCs (26 coeficientes)
-- Características espectrales
-- Características tonales
-- Attack/Decay
-- Goertzel en bandas de frecuencia
+### Notas sobre detección real
+- El modelo detecta correctamente silbatos fuertes (EVT0210-0212 con prob 0.456 a 22:02)
+- A las ~22:45 un silbato real NO fue detectado (prob máx 0.109). Causa probable:
+  1. El sistema estaba degradado por el bug de glob (v8.0.15 lo fija)
+  2. Posiblemente el modelo necesita más muestras del pito real en diferentes condiciones
+- **Recomendación:** Capturar el pito real cuando suene y agregarlo al corpus
 
 ---
 
 ## 7. CADENA DE CUSTODIA
 
 ### Estado Actual
-- **Eventos registrados:** 103
-- **Último evento:** EVT0103 (2026-05-11 04:20:34)
-- **Último hash:** `065a1bb11902810cb73af0e0cf69c2356fcbf45447aae738393f93eb2818fc34`
+- **Eventos registrados:** 212+
 - **Integridad:** ✅ Hashes encadenados correctamente
-
-### Estructura INVENTARIO_MAESTRO.csv
-```csv
-numero_registro,fecha_hora,archivo_audio,hash_audio,
-archivo_json,hash_json,archivo_png,hash_png,
-firma_audio,firma_json,probabilidad_ml,db_rms,
-hash_cadena,hash_anterior,es_perturbador,secuencia_chunks
-```
 
 ---
 
 ## 8. COMANDOS CLAVE
 
-### Iniciar monitor con watchdog (recomendado)
+### Iniciar monitor (sin watchdog)
+```bash
+cd /home/userland/sonido-monitor
+nohup python3 sistema/monitor_ml.py > logs/startup.log 2>&1 &
+```
+
+### Iniciar monitor CON watchdog (recomendado)
 ```bash
 cd /home/userland/sonido-monitor
 ./iniciar-watchdog.sh
@@ -235,25 +220,24 @@ cd /home/userland/sonido-monitor
 
 ### Verificar estado del monitor
 ```bash
-# Verificar PID
-cat /home/userland/sonido-monitor/sistema/tmp/.monitor.pid
-
-# Verificar proceso corre
-kill -0 <PID> && echo "Activo" || echo "Inactivo"
+# Verificar procesos
+for pid in /proc/[0-9]*; do p=$(basename $pid); c=$(cat "$p/cmdline" 2>/dev/null | tr '\0' ' '); if echo "$c" | grep -q "monitor_ml\|ffmpeg.*pulse\|watchdog"; then echo "PID $p: $c"; fi; done
 
 # Ver últimos logs
-tail -50 /home/userland/sonido-monitor/sistema/logs/maestro_ml.log
+tail -20 sistema/logs/maestro_ml.log
+
+# Verificar audio
+ls sistema/tmp/continuous_*.wav 2>/dev/null | wc -l
+
+# Ver ratio errores/éxitos
+tail -100 sistema/logs/maestro_ml.log | grep -c "ERROR"
+tail -100 sistema/logs/maestro_ml.log | grep -c "ML ->"
 ```
 
-### Iniciar monitor (limpió)
+### Matar todo limpio
 ```bash
-cd /home/userland/sonido-monitor
-nohup python3 sistema/monitor_ml.py > logs/startup.log 2>&1 &
-```
-
-### Verificar inventario
-```bash
-tail -10 evidencia/INVENTARIO_MAESTRO.csv
+for pid in /proc/[0-9]*; do p=$(basename $pid); c=$(cat "$p/cmdline" 2>/dev/null | tr '\0' ' '); if echo "$c" | grep -qi "monitor_ml\|ffmpeg.*pulse\|watchdog"; then kill -9 $p 2>/dev/null; fi; done
+cd /home/userland/sonido-monitor/sistema && rm -rf tmp_clean && mv tmp tmp_clean && mkdir tmp
 ```
 
 ---
@@ -261,22 +245,25 @@ tail -10 evidencia/INVENTARIO_MAESTRO.csv
 ## 9. PUNTOS CRÍTICOS PARA OTRO LLM
 
 ### ⚠️ NUNCA HACER
-1. **NO** iniciar múltiples instancias del monitor (protección PID en v8.0.1)
+1. **NO** iniciar múltiples instancias del monitor
 2. **NO** borrar archivos en `evidencia/` (cadena de custodia)
 3. **NO** modificar `INVENTARIO_MAESTRO.csv` manualmente
-4. **NO** cambiar el formato de `continuous_*.wav` sin ajustar ML
+4. **NO** usar `pkill` — NO existe en proot. Usar escaneo de `/proc`
+5. **NO** usar `glob()` o `ls` sobre `tmp/continuous_*.wav` — hay miles de archivos. Usar búsqueda por índice directo.
 
 ### ✅ SIEMPRE HACER
 1. **VERIFICAR** que solo hay una instancia antes de reiniciar
-2. **MANTENER** backups de `.cadena_custodia.json`
-3. **PROBAR** cambios en audio antes de deployment
-4. **DOCUMENTAR** cualquier reentrenamiento del modelo
+2. **VERIFICAR** ratio errores: `tail -100 log | grep -c ERROR` debe ser cercano a 0
+3. **VERIFICAR** que no hay rezago: el timestamp del log debe coincidir con el ID del chunk (ej: log 22:45:00 → chunk ID ~224500)
+4. **MANTENER** backups de `.cadena_custodia.json`
+5. **DOCUMENTAR** cualquier reentrenamiento del modelo
 
 ### 🔧 ZONAS DE RIESGO
-1. **Grabadora continua:** Si se modifica, verificar sincronización queue
+1. **Grabadora continua:** La búsqueda de archivos usa índice secuencial (000-999). Si se modifica, verificar que no reintroduzca `glob()` masivo.
 2. **Concatenación ffmpeg:** Si falla, no hay detección ese segundo
 3. **ML Features:** Cambios en extracción requieren reentrenamiento
 4. **HF Token:** Expira, necesita renovación
+5. **Android/pulse:** Puede dormir en cualquier momento (típicamente ~22h-00h). El fix zombie debería recuperarlo en ~15s.
 
 ---
 
@@ -284,18 +271,19 @@ tail -10 evidencia/INVENTARIO_MAESTRO.csv
 
 ### Por qué v8.0 en lugar de v7.x
 - v7.x tenía gaps de ~556ms entre chunks
-- Esto causaba pitos cortados, evidencia forense incompleta
 - v8.0 elimina gaps con grabadora continua 24/7
 
-### Por qué NO reentrenar aún
-- ~~Ya se reentrenó~~ → Hecho el 2026-05-19 con 27 muestras nuevas verificadas
-- Resultado: F1 mejoró de 0.7349 a 0.8096 (+10.2%)
-- Próximos reentrenamientos: acumular más muestras reales capturadas con v8.0
+### Por qué el modelo no detectó el pito de las ~22:45
+- El bug de glob() (v8.0.14 y anteriores) causaba 2.4s de delay por iteración
+- La queue se acumulaba → 50 minutos de rezago
+- El ML procesaba audio de hace 50 minutos → chunks potencialmente corruptos/incompletos
+- Con v8.0.15 ya no hay rezago, el próximo pito debería detectarse en tiempo real
+- Si persiste el problema, capturar el audio del pito y agregarlo al corpus de entrenamiento
 
-### Por qué 25 perturbadores vs 88 totales
-- Los 63 moderados permiten detectar silbatos más débiles
-- Los 25 perturbadores son silbatos fuertes (dB > -40)
-- Peso 2x en perturbadores los hace más influyentes
+### Sobre reentrenar
+- Ya se hizo con 27 muestras nuevas (F1 0.7349→0.8096)
+- El modelo funciona para silbatos fuertes y cercanos (EVT0210 prob 0.456)
+- Para mejorar detección de silbatos lejanos: capturar muestras reales con v8.0.15
 
 ---
 
@@ -315,20 +303,9 @@ tail -10 evidencia/INVENTARIO_MAESTRO.csv
 - **Este documento:** `RESUMEN_EJECUTIVO_TRANSFERENCIA.md`
 - **Acta reentrenamiento:** `auditoria/ACTA_REENTRENAMIENTO_20260519.txt`
 - **Manifest del sistema:** `auditoria/MANIFEST_SISTEMA.txt`
-- **Script agregar muestras:** `sistema/herramientas/agregar_muestras_corpus.py`
 
 ---
 
-## 12. PRÓXIMOS PASOS SUGERIDOS
-
-1. **Corto plazo:** Monitorear estabilidad de v8.0.13, capturar más silbatos con modelo mejorado
-2. **Mediano plazo:** Acumular muestras reales para posible futuro reentrenamiento
-3. **Largo plazo:** Investigar congelamiento nocturno (~22h) si persiste
-4. **Contínuo:** Verificar integridad de cadena de custodia semanalmente
-5. **Operativo:** Usuario ejecuta `pkill -f monitor_ml.py` al cerrar y reinicia cada día
-
----
-
-**Documento actualizado:** 2026-05-19  
-**Versión:** v1.1 - Reentrenamiento v7.0_v2 + Fix timestamp v8.0.13  
+**Documento actualizado:** 2026-05-20  
+**Versión:** v2.0 - v8.0.15 (glob fix + zombie detection + watchdog fix)  
 **Autor:** Claude Opus 4.7 (Anthropic)
