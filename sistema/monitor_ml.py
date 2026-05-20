@@ -62,7 +62,7 @@ from sistema.detector_ml.features_exquisitos_v7 import extract_features_exquisit
 from auditoria.firma_digital import sha256_file, firmar_archivo, actualizar_inventario_maestro, generar_metadata_completa
 import socket
 
-VERSION = "8.0.15_FIX_GLOB_PERF_ZOMBIE_F1_8096"
+VERSION = "8.0.16_FIX_STALE_AUDIO_F1_8096"
 BASE = Path.home() / "sonido-monitor"
 EVIDENCIA = BASE / "evidencia"
 INVENTARIO = EVIDENCIA / "INVENTARIO_MAESTRO.csv"
@@ -691,6 +691,20 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
         str(TMP / "continuous_%03d.wav")
     ]
 
+    # FIX v8.0.16: Función para sincronizar con la posición real de ffmpeg
+    # Usa glob UNA SOLA VEZ (al inicio o tras reinicio) para encontrar el índice actual
+    def _sync_to_ffmpeg():
+        """Encuentra el índice del archivo continuous_*.wav más reciente (por mtime).
+        Se llama UNA VEZ al inicio y tras reinicio de ffmpeg. O(N stat) pero solo al inicio."""
+        try:
+            candidates = list(TMP.glob("continuous_*.wav"))
+            if not candidates:
+                return -1
+            newest = max(candidates, key=lambda f: f.stat().st_mtime)
+            return int(newest.stem.split("_")[1])
+        except Exception:
+            return -1
+
     chunk_counter = 0
     consecutive_failures = 0
     max_failures = 10  # Más tolerante
@@ -754,7 +768,13 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
             start_new_session=True  # FIX v8.0.11: process group propio
         )
         time.sleep(0.5)  # Esperar inicio
+        # FIX v8.0.16: Sincronizar con posición real de ffmpeg (glob UNA VEZ)
+        last_processed = _sync_to_ffmpeg()
         zombie_check_last_file = time.time()  # FIX v8.0.14: timer para detección zombie
+        if last_processed >= 0:
+            log(f"[GRABADORA] Sincronizado: último archivo continuo #{last_processed}")
+        else:
+            log(f"[GRABADORA] Esperando primer archivo de ffmpeg...")
 
         while not stop_event.is_set():
             # Heartbeat cada 10 segundos - watchdog usa esto
@@ -786,8 +806,10 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                     start_new_session=True
                 )
                 time.sleep(0.5)
-                last_processed = -1
+                # FIX v8.0.16: Sincronizar tras reinicio (glob UNA VEZ)
+                last_processed = _sync_to_ffmpeg()
                 zombie_check_last_file = time.time()  # FIX v8.0.14
+                log(f"[GRABADORA] ffmpeg reiniciado, sincronizado en índice {last_processed}")
                 continue
 
             # FIX v8.0.15: Buscar archivos NUEVOS por índice, NO por glob+stat
@@ -812,18 +834,28 @@ def grabadora_continua(audio_queue, stop_event, chunk_ms=100):
                         zombie_check_last_file = time.time()
                     # Si el tamaño cambió, ffmpeg aún escribe → esperar próxima iteración
                 elif time.time() - zombie_check_last_file > zombie_threshold:
-                    # FIX v8.0.14: ffmpeg zombie — no produce archivos nuevos
-                    log(f"[GRABADORA] FFMPEG ZOMBIE: sin archivo nueva por {time.time() - zombie_check_last_file:.0f}s — reiniciando")
-                    kill_ffmpeg_process(proc)
-                    proc = subprocess.Popen(
-                        cmd,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.PIPE,
-                        start_new_session=True
-                    )
-                    time.sleep(0.5)
-                    last_processed = -1
-                    zombie_check_last_file = time.time()
+                    # FIX v8.0.16: Antes de matar ffmpeg, intentar re-sincronizar
+                    # Puede ser que ffmpeg ya pasó de largo el índice esperado
+                    synced = _sync_to_ffmpeg()
+                    if synced > last_processed:
+                        # Estábamos desincronizados, ffmpeg va adelante
+                        skipped = synced - last_processed
+                        log(f"[GRABADORA] Re-sync: saltando {skipped} índices (estábamos en {last_processed}, ffmpeg en {synced})")
+                        last_processed = synced
+                        zombie_check_last_file = time.time()
+                    else:
+                        # ffmpeg realmente zombie — no produce archivos nuevos
+                        log(f"[GRABADORA] FFMPEG ZOMBIE: sin archivo nueva por {time.time() - zombie_check_last_file:.0f}s — reiniciando")
+                        kill_ffmpeg_process(proc)
+                        proc = subprocess.Popen(
+                            cmd,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE,
+                            start_new_session=True
+                        )
+                        time.sleep(0.5)
+                        last_processed = _sync_to_ffmpeg()
+                        zombie_check_last_file = time.time()
             except Exception:
                 pass
 
