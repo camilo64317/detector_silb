@@ -36,6 +36,6 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 /opt/research-platform/.venv-detector/b
 
 ## Próximo entrenamiento
 
-El cambio de micrófonos, ganancia, acústica y formato puede desplazar las características. El evento 6 está etiquetado positivamente por confirmación del usuario; hacen falta más ejemplos independientes de ambas clases, incluidos sonidos parecidos que **no** sean el objetivo. `auditoria/exportar_etiquetas_a12.py` valida la cadena de etiquetas y el SHA-256 de cada WAV antes de exportar el CSV.
+El cambio de micrófonos, ganancia, acústica y formato puede desplazar las características. El evento 6 está etiquetado con **presencia del sonido** por confirmación del usuario; aún no tiene subtipo. La revisión separa presencia (`sí`, `no`, `dudoso`) de percepción (`perturbador`, `lejano`, `otro`, `sin precisar`). Los «sí» lejanos siguen siendo ejemplos de presencia. Hacen falta más ejemplos independientes de ambas clases, incluidos sonidos parecidos que **no** sean el objetivo. `auditoria/exportar_etiquetas_a12.py` valida la cadena de etiquetas y el SHA-256 de cada WAV antes de exportar el CSV.
 
 Para evaluar un modelo nuevo, separar sesiones o fechas completas entre entrenamiento y prueba. Evitar que ventanas vecinas de una misma grabación aparezcan en ambos conjuntos. Mantener el modelo actual y sus puntuaciones como línea de base hasta que el reemplazo mejore sobre audios A12 no usados para entrenar. Una etiqueta humana identifica lo percibido en la grabación; no demuestra por sí sola la fuente ni la intención de un sonido.

@@ -73,7 +73,7 @@ ssh -N -L 8765:127.0.0.1:8765 microlinux-a12
 # En el navegador local: http://127.0.0.1:8765
 ```
 
-La página reproduce cada WAV y permite etiquetar `sí`, `no` o `dudoso` con una nota. Guarda el historial de decisiones en `review-labels.jsonl`, con SHA-256 del audio y una cadena de hashes propia; no modifica los WAV ni los metadatos. Las etiquetas servirán para evaluar y reentrenar el modelo en este dispositivo. La página no está expuesta en la red local.
+La página reproduce cada WAV y permite etiquetar `sí`, `no` o `dudoso` con una nota. **Sí significa que el sonido está presente**, sin afirmar intensidad, origen ni intención. Para los «sí» se añade un segundo campo: `perturbador` (percepción del usuario), `lejano`, `otro` o `sin precisar`. Las etiquetas anteriores se conservan como `sin precisar` hasta que el usuario las revise. El historial se guarda en `review-labels.jsonl`, con SHA-256 del audio y una cadena de hashes propia; no modifica los WAV ni los metadatos. La página no está expuesta en la red local.
 
 Para exportar las últimas etiquetas de cada evento, verificando su cadena y los SHA-256 de los WAV:
 
@@ -81,7 +81,7 @@ Para exportar las últimas etiquetas de cada evento, verificando su cadena y los
 python3 auditoria/exportar_etiquetas_a12.py /opt/research-platform/evidence/a12-v006/operacion-48k24 --output /opt/research-platform/data/etiquetas-a12.csv
 ```
 
-El reentrenamiento queda pendiente de reunir ejemplos revisados de ambas clases. Separar entrenamiento y evaluación por sesiones o fechas, para no medir el modelo sobre ventanas del mismo episodio que usó para aprender. Conservar también la puntuación del modelo actual para comparar antes de sustituirlo.
+El reentrenamiento queda pendiente de reunir ejemplos revisados de ambas clases. Para detectar **presencia**, todos los «sí», incluidos los lejanos, son positivos; el subtipo se analiza por separado. Separar entrenamiento y evaluación por sesiones o fechas, para no medir el modelo sobre ventanas del mismo episodio que usó para aprender. Conservar también la puntuación del modelo actual para comparar antes de sustituirlo.
 
 Este monitor no envía correo, no sube archivos a Hugging Face y no modifica `evidencia/INVENTARIO_MAESTRO.csv`. El inventario heredado tiene un esquema distinto del código anterior y se conserva como histórico. La publicación se habilitará sólo después de validar el audio y la clasificación con una sesión real; necesitará su propia comprobación de credenciales y destinos.
 

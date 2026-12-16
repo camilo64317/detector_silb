@@ -15,6 +15,7 @@ LOCK = threading.Lock()
 ROOT = None
 LABELS = None
 CHOICES = {'si', 'no', 'dudoso'}
+SUBTYPES = {'sin_precisar', 'perturbador', 'lejano', 'otro'}
 
 
 def events():
@@ -73,7 +74,7 @@ article{background:white;border:1px solid #ccd3dd;border-radius:8px;padding:1rem
 audio{display:block;width:100%;margin:.7rem 0}button{margin:.2rem;padding:.5rem .8rem;cursor:pointer}
 .selected{background:#d9f4dc}small{color:#536170}textarea{width:100%;min-height:3rem}
 </style><h1>Revisión de audio A12</h1>
-<p>Escucha los dos canales y marca si reconoces el silbato. La etiqueta se guarda aparte; el WAV original no cambia. Una puntuación del modelo no confirma el origen del sonido.</p>
+<p>Primero marca si el sonido está presente. Si marcas «sí», distingue si lo percibes perturbador o si se oye lejos. «Sí» no significa necesariamente perturbador. La etiqueta se guarda aparte; el WAV original no cambia.</p>
 <p><label>Mostrar <select id="filter"><option value="pending">Pendientes</option><option value="all">Todos</option><option value="si">Sí</option><option value="no">No</option><option value="dudoso">Dudosos</option></select></label>
 <button id="reload">Actualizar</button></p><p id="summary"></p><div id="list"></div><button id="more">Cargar más</button>
 <script>
@@ -83,8 +84,9 @@ async function load(reset=false){if(reset){offset=0;document.querySelector('#lis
  let r=await fetch(`/api/events?offset=${offset}&limit=${size}&filter=${filter}`),d=await r.json();
  document.querySelector('#summary').textContent=`${d.total} grabaciones en esta vista. ${d.all_total} en el archivo.`;
  for(const e of d.events){let a=document.createElement('article');
- a.innerHTML=`<strong>#${e.number}</strong> · ${escapeHTML(e.local_time)} · ${e.seconds} s · puntuación máxima ${e.max_probability}<br><small>SHA-256: ${escapeHTML(e.audio_sha256)}</small><audio controls preload="none" src="/audio/${e.number}"></audio><div>Etiqueta actual: <b>${escapeHTML(e.label||'pendiente')}</b></div><textarea maxlength="1000" placeholder="Nota opcional"></textarea><div class="actions"></div>`;
- for(const [choice,name] of [['si','Sí, es'],['no','No es'],['dudoso','Dudoso']]){let b=document.createElement('button');b.textContent=name;b.onclick=async()=>{let response=await fetch('/api/label',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_number:e.number,label:choice,note:a.querySelector('textarea').value})});if(!response.ok){alert(await response.text());return}a.querySelector('b').textContent=choice};a.querySelector('.actions').append(b)}
+ a.innerHTML=`<strong>#${e.number}</strong> · ${escapeHTML(e.local_time)} · ${e.seconds} s · puntuación máxima ${e.max_probability}<br><small>SHA-256: ${escapeHTML(e.audio_sha256)}</small><audio controls preload="none" src="/audio/${e.number}"></audio><div>Etiqueta actual: <b>${escapeHTML(e.label||'pendiente')} ${escapeHTML(e.subtype||'')}</b></div><label>Tipo cuando está presente: <select class="subtype"><option value="sin_precisar">Sin precisar</option><option value="perturbador">Se percibe perturbador</option><option value="lejano">Se oye lejos</option><option value="otro">Otro caso</option></select></label><p><small>Para precisar un «sí» anterior, elige el tipo y pulsa «Sí, está presente» otra vez.</small></p><textarea maxlength="1000" placeholder="Nota opcional"></textarea><div class="actions"></div>`;
+ a.querySelector('.subtype').value=e.subtype||'sin_precisar';
+ for(const [choice,name] of [['si','Sí, está presente'],['no','No está'],['dudoso','Dudoso']]){let b=document.createElement('button');b.textContent=name;b.onclick=async()=>{let subtype=choice==='si'?a.querySelector('.subtype').value:null;let response=await fetch('/api/label',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_number:e.number,label:choice,subtype,note:a.querySelector('textarea').value})});if(!response.ok){alert(await response.text());return}a.querySelector('b').textContent=`${choice}${subtype?' · '+subtype:''}`};a.querySelector('.actions').append(b)}
  document.querySelector('#list').append(a)}offset+=d.events.length;
  document.querySelector('#more').hidden=offset>=d.total}
 document.querySelector('#filter').onchange=e=>{filter=e.target.value;load(true)};
@@ -131,7 +133,8 @@ class Handler(BaseHTTPRequestHandler):
                                'seconds': len(meta['probabilities_class_1']),
                                'max_probability': round(max(meta['probabilities_class_1']), 3),
                                'audio_sha256': record['audio_sha256'],
-                               'label': current.get(record['number'], {}).get('label')})
+                               'label': current.get(record['number'], {}).get('label'),
+                               'subtype': current.get(record['number'], {}).get('subtype')})
             return self.reply(200, json.dumps({'events': result, 'total': len(selected),
                                                'all_total': len(all_events)}).encode())
         if url.path.startswith('/audio/'):
@@ -192,13 +195,16 @@ class Handler(BaseHTTPRequestHandler):
             note = payload.get('note', '')
             if choice not in CHOICES or not isinstance(note, str) or len(note) > 1000:
                 raise ValueError('Etiqueta o nota inválida')
+            subtype = payload.get('subtype', 'sin_precisar') if choice == 'si' else None
+            if subtype is not None and subtype not in SUBTYPES:
+                raise ValueError('Tipo de sonido inválido')
             with LOCK:
                 record = next((r for r in events() if r['number'] == number), None)
                 if record is None:
                     raise ValueError('Evento inexistente')
                 item = {'reviewed_utc': datetime.now(timezone.utc).isoformat(),
                         'event_number': number, 'audio_sha256': record['audio_sha256'],
-                        'label': choice, 'note': note}
+                        'label': choice, 'subtype': subtype, 'note': note}
                 append_label(item)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             return self.reply(400, json.dumps({'error': str(exc)}).encode())

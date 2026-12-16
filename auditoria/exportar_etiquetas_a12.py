@@ -57,10 +57,12 @@ def main():
                      'audio_sha256': event['audio_sha256'],
                      'first_window_received_utc': metadata['first_window_received_utc'],
                      'model_max_probability': max(metadata['probabilities_class_1']),
-                     'label': label['label'], 'reviewed_utc': label['reviewed_utc'],
+                     'label': label['label'],
+                     'subtype': label.get('subtype', 'sin_precisar') if label['label'] == 'si' else '',
+                     'reviewed_utc': label['reviewed_utc'],
                      'note': label['note'], 'label_entry_sha256': label['entry_sha256']})
     fields = ['event_number', 'audio', 'audio_sha256', 'first_window_received_utc',
-              'model_max_probability', 'label', 'reviewed_utc', 'note', 'label_entry_sha256']
+              'model_max_probability', 'label', 'subtype', 'reviewed_utc', 'note', 'label_entry_sha256']
     if args.output:
         with args.output.open('w', newline='') as stream:
             writer = csv.DictWriter(stream, fieldnames=fields)
