@@ -70,23 +70,52 @@ PAGE = '''<!doctype html><html lang="es"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Revisión A12</title><style>
 body{font:16px system-ui;margin:1.5rem auto;max-width:900px;padding:0 1rem;background:#f7f8fa;color:#16212d}
-article{background:white;border:1px solid #ccd3dd;border-radius:8px;padding:1rem;margin:1rem 0}
-audio{display:block;width:100%;margin:.7rem 0}button{margin:.2rem;padding:.5rem .8rem;cursor:pointer}
-.selected{background:#d9f4dc}small{color:#536170}textarea{width:100%;min-height:3rem}
+article{background:white;border:2px solid #ccd3dd;border-radius:8px;padding:1rem;margin:1rem 0}
+article.state-perturbador{background:#fff0ed;border-color:#bb4935}
+article.state-lejano{background:#ebf5ff;border-color:#3974b5}
+article.state-si{background:#ebf7ed;border-color:#408550}
+article.state-no{background:#f0f1f3;border-color:#87919e}
+article.state-dudoso{background:#fff8df;border-color:#a97913}
+.badge{display:inline-block;padding:.3rem .65rem;border-radius:1rem;font-weight:700;background:#dfe5ec}
+.state-perturbador .badge{background:#b43123;color:white}
+.state-lejano .badge{background:#215c9c;color:white}
+.state-si .badge{background:#226c37;color:white}
+.state-no .badge{background:#57616f;color:white}
+.state-dudoso .badge{background:#8b6200;color:white}
+audio{display:block;width:100%;margin:.7rem 0}button{margin:.2rem;padding:.6rem .8rem;cursor:pointer;border:1px solid #6c7784;border-radius:6px;background:white}
+button.selected{background:#163e61;color:white;border-color:#163e61;font-weight:700}
+.actions{display:flex;flex-wrap:wrap;gap:.25rem;margin:.5rem 0}small{color:#536170}textarea{width:100%;min-height:3rem}
+.feedback{min-height:1.4rem;font-weight:700;color:#226c37}
 </style><h1>Revisión de audio A12</h1>
-<p>Primero marca si el sonido está presente. Si marcas «sí», distingue si lo percibes perturbador o si se oye lejos. «Sí» no significa necesariamente perturbador. La etiqueta se guarda aparte; el WAV original no cambia.</p>
+<p>Marca lo que escuchas: <strong>sí, perturbador</strong> o <strong>sí, lejano</strong> significan que el sonido está presente. También puedes elegir «sí, sin precisar», «no está» o «dudoso». La etiqueta se guarda aparte; el WAV original no cambia.</p>
 <p><label>Mostrar <select id="filter"><option value="pending">Pendientes</option><option value="all">Todos</option><option value="si">Sí</option><option value="no">No</option><option value="dudoso">Dudosos</option></select></label>
 <button id="reload">Actualizar</button></p><p id="summary"></p><div id="list"></div><button id="more">Cargar más</button>
 <script>
 let offset=0,filter='pending'; const size=30;
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const choices=[['si','perturbador','Sí · perturbador'],['si','lejano','Sí · lejano'],['si','otro','Sí · otro'],['si','sin_precisar','Sí · sin precisar'],['no',null,'No está'],['dudoso',null,'Dudoso']];
+function showState(card,event){
+ let kind=event.label==='si'?(event.subtype==='perturbador'?'perturbador':event.subtype==='lejano'?'lejano':'si'):(event.label||'pending');
+ card.className='state-'+kind;
+ let names={'perturbador':'Sí · perturbador','lejano':'Sí · lejano','otro':'Sí · otro','sin_precisar':'Sí · sin precisar'};
+ card.querySelector('.badge').textContent=event.label==='si'?(names[event.subtype||'sin_precisar']||names.sin_precisar):event.label==='no'?'No está':event.label==='dudoso'?'Dudoso':'Pendiente';
+ for(const button of card.querySelectorAll('.actions button')){
+  let selected=button.dataset.label===event.label&&(event.label!=='si'||button.dataset.subtype===(event.subtype||'sin_precisar'));
+  button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
+ }
+}
 async function load(reset=false){if(reset){offset=0;document.querySelector('#list').innerHTML=''}
  let r=await fetch(`/api/events?offset=${offset}&limit=${size}&filter=${filter}`),d=await r.json();
  document.querySelector('#summary').textContent=`${d.total} grabaciones en esta vista. ${d.all_total} en el archivo.`;
  for(const e of d.events){let a=document.createElement('article');
- a.innerHTML=`<strong>#${e.number}</strong> · ${escapeHTML(e.local_time)} · ${e.seconds} s · puntuación máxima ${e.max_probability}<br><small>SHA-256: ${escapeHTML(e.audio_sha256)}</small><audio controls preload="none" src="/audio/${e.number}"></audio><div>Etiqueta actual: <b>${escapeHTML(e.label||'pendiente')} ${escapeHTML(e.subtype||'')}</b></div><label>Tipo cuando está presente: <select class="subtype"><option value="sin_precisar">Sin precisar</option><option value="perturbador">Se percibe perturbador</option><option value="lejano">Se oye lejos</option><option value="otro">Otro caso</option></select></label><p><small>Para precisar un «sí» anterior, elige el tipo y pulsa «Sí, está presente» otra vez.</small></p><textarea maxlength="1000" placeholder="Nota opcional"></textarea><div class="actions"></div>`;
- a.querySelector('.subtype').value=e.subtype||'sin_precisar';
- for(const [choice,name] of [['si','Sí, está presente'],['no','No está'],['dudoso','Dudoso']]){let b=document.createElement('button');b.textContent=name;b.onclick=async()=>{let subtype=choice==='si'?a.querySelector('.subtype').value:null;let response=await fetch('/api/label',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_number:e.number,label:choice,subtype,note:a.querySelector('textarea').value})});if(!response.ok){alert(await response.text());return}a.querySelector('b').textContent=`${choice}${subtype?' · '+subtype:''}`};a.querySelector('.actions').append(b)}
+ a.innerHTML=`<strong>#${e.number}</strong> · ${escapeHTML(e.local_time)} · ${e.seconds} s · puntuación máxima ${e.max_probability}<br><small>SHA-256: ${escapeHTML(e.audio_sha256)}</small><audio controls preload="none" src="/audio/${e.number}"></audio><div>Estado: <span class="badge">Pendiente</span></div><div class="actions"></div><textarea maxlength="1000" placeholder="Nota opcional"></textarea><div class="feedback" role="status"></div>`;
+ for(const [label,subtype,name] of choices){let button=document.createElement('button');button.textContent=name;button.dataset.label=label;button.dataset.subtype=subtype||'';button.type='button';button.onclick=async()=>{
+  button.disabled=true;let feedback=a.querySelector('.feedback');feedback.textContent='Guardando…';
+  try{let response=await fetch('/api/label',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_number:e.number,label,subtype,note:a.querySelector('textarea').value})});
+   if(!response.ok)throw new Error(await response.text());e.label=label;e.subtype=subtype;showState(a,e);feedback.textContent='Guardado. El historial y el WAV original se conservaron.';
+  }catch(error){feedback.textContent='No se guardó: '+error.message}finally{button.disabled=false}
+ };a.querySelector('.actions').append(button)}
+ showState(a,e);
  document.querySelector('#list').append(a)}offset+=d.events.length;
  document.querySelector('#more').hidden=offset>=d.total}
 document.querySelector('#filter').onchange=e=>{filter=e.target.value;load(true)};
