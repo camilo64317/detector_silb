@@ -1,5 +1,7 @@
 # Sistema Forense de Monitoreo Acústico Judicial v8.0.3
 
+> **Samsung A12 / MicroLinux (diciembre de 2026):** la adaptación actual se documenta en [MICROLINUX_A12.md](MICROLINUX_A12.md). La generación real de la huella acústica y el plan de reentrenamiento están en [HUELLA_A12.md](HUELLA_A12.md). Las cifras y rutas históricas de este README corresponden a etapas anteriores.
+
 Sistema de vigilancia acústica forense para la detección automatizada de silbatos de alerta nocturna, con cadena de custodia completa y validez probatoria para procesos judiciales en Colombia.
 
 **HITO DE MADUREZ:** EVT0089 capturado el 10 de mayo de 2026 a las 05:00 AM.

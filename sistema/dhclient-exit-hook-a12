@@ -1,0 +1,16 @@
+#!/bin/sh
+# Este archivo se instala en /etc/dhcp/dhclient-exit-hooks.d/detector-a12.
+# dhclient-script lo carga con ".", por eso termina con true y no usa exit.
+case "${reason:-}:${interface:-}" in
+    BOUND:wlan0|RENEW:wlan0|REBOOT:wlan0|REBIND:wlan0)
+        if [ -f /opt/research-platform/detector_silb/sistema/servicio_a12.sh ]; then
+            setsid /bin/sh /opt/research-platform/detector_silb/sistema/servicio_a12.sh \
+                </dev/null >>/opt/research-platform/logs/detector-a12-service.log 2>&1 &
+        fi
+        if [ -f /opt/research-platform/detector_silb/sistema/servicio_revision_a12.sh ]; then
+            setsid /bin/sh /opt/research-platform/detector_silb/sistema/servicio_revision_a12.sh \
+                </dev/null >>/opt/research-platform/logs/revision-a12-service.log 2>&1 &
+        fi
+        ;;
+esac
+true
