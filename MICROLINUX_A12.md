@@ -73,7 +73,7 @@ ssh -N -L 8765:127.0.0.1:8765 microlinux-a12
 # En el navegador local: http://127.0.0.1:8765
 ```
 
-La página reproduce cada WAV y muestra botones directos para `sí · perturbador`, `sí · lejano`, `sí · otro`, `sí · sin precisar`, `no está` y `dudoso`. **Sí significa que el sonido está presente**, sin afirmar origen ni intención; `perturbador` describe la percepción del usuario. El estado aparece en texto y color al guardar, y puede corregirse volviendo a pulsar otro botón. Las etiquetas anteriores se conservan como `sin precisar` hasta que el usuario las revise. El historial se guarda en `review-labels.jsonl`, con SHA-256 del audio y una cadena de hashes propia; no modifica los WAV ni los metadatos. La página no está expuesta en la red local.
+La página reproduce cada WAV y muestra sólo tres botones: `sí, perturbador`, `sí, lejano` y `no está`. Los dos «sí» indican presencia del sonido; `perturbador` describe la percepción del usuario, sin afirmar origen ni intención. El estado aparece en texto y color al guardar, y puede corregirse pulsando otro botón. Los «sí» antiguos sin tipo siguen en el historial y aparecen como «Sí · falta elegir tipo» hasta que el usuario los precise. El historial se guarda en `review-labels.jsonl`, con SHA-256 del audio y una cadena de hashes propia; no modifica los WAV ni los metadatos. La página no está expuesta en la red local.
 
 Para exportar las últimas etiquetas de cada evento, verificando su cadena y los SHA-256 de los WAV:
 

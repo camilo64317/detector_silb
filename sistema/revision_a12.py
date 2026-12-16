@@ -14,8 +14,8 @@ from urllib.parse import parse_qs, urlsplit
 LOCK = threading.Lock()
 ROOT = None
 LABELS = None
-CHOICES = {'si', 'no', 'dudoso'}
-SUBTYPES = {'sin_precisar', 'perturbador', 'lejano', 'otro'}
+CHOICES = {'si', 'no'}
+SUBTYPES = {'perturbador', 'lejano'}
 
 
 def events():
@@ -75,32 +75,30 @@ article.state-perturbador{background:#fff0ed;border-color:#bb4935}
 article.state-lejano{background:#ebf5ff;border-color:#3974b5}
 article.state-si{background:#ebf7ed;border-color:#408550}
 article.state-no{background:#f0f1f3;border-color:#87919e}
-article.state-dudoso{background:#fff8df;border-color:#a97913}
 .badge{display:inline-block;padding:.3rem .65rem;border-radius:1rem;font-weight:700;background:#dfe5ec}
 .state-perturbador .badge{background:#b43123;color:white}
 .state-lejano .badge{background:#215c9c;color:white}
 .state-si .badge{background:#226c37;color:white}
 .state-no .badge{background:#57616f;color:white}
-.state-dudoso .badge{background:#8b6200;color:white}
 audio{display:block;width:100%;margin:.7rem 0}button{margin:.2rem;padding:.6rem .8rem;cursor:pointer;border:1px solid #6c7784;border-radius:6px;background:white}
 button.selected{background:#163e61;color:white;border-color:#163e61;font-weight:700}
 .actions{display:flex;flex-wrap:wrap;gap:.25rem;margin:.5rem 0}small{color:#536170}textarea{width:100%;min-height:3rem}
 .feedback{min-height:1.4rem;font-weight:700;color:#226c37}
 </style><h1>Revisión de audio A12</h1>
-<p>Marca lo que escuchas: <strong>sí, perturbador</strong> o <strong>sí, lejano</strong> significan que el sonido está presente. También puedes elegir «sí, sin precisar», «no está» o «dudoso». La etiqueta se guarda aparte; el WAV original no cambia.</p>
-<p><label>Mostrar <select id="filter"><option value="pending">Pendientes</option><option value="all">Todos</option><option value="si">Sí</option><option value="no">No</option><option value="dudoso">Dudosos</option></select></label>
+<p>Elige una de tres respuestas: <strong>Sí, perturbador</strong>, <strong>Sí, lejano</strong> o <strong>No está</strong>. El WAV original no cambia.</p>
+<p><label>Mostrar <select id="filter"><option value="pending">Pendientes</option><option value="all">Todos</option><option value="si">Sí</option><option value="no">No</option></select></label>
 <button id="reload">Actualizar</button></p><p id="summary"></p><div id="list"></div><button id="more">Cargar más</button>
 <script>
 let offset=0,filter='pending'; const size=30;
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const choices=[['si','perturbador','Sí · perturbador'],['si','lejano','Sí · lejano'],['si','otro','Sí · otro'],['si','sin_precisar','Sí · sin precisar'],['no',null,'No está'],['dudoso',null,'Dudoso']];
+const choices=[['si','perturbador','Sí, perturbador'],['si','lejano','Sí, lejano'],['no',null,'No está']];
 function showState(card,event){
- let kind=event.label==='si'?(event.subtype==='perturbador'?'perturbador':event.subtype==='lejano'?'lejano':'si'):(event.label||'pending');
+ let kind=event.label==='si'?(event.subtype==='perturbador'?'perturbador':event.subtype==='lejano'?'lejano':'si'):(event.label==='no'?'no':'pending');
  card.className='state-'+kind;
- let names={'perturbador':'Sí · perturbador','lejano':'Sí · lejano','otro':'Sí · otro','sin_precisar':'Sí · sin precisar'};
- card.querySelector('.badge').textContent=event.label==='si'?(names[event.subtype||'sin_precisar']||names.sin_precisar):event.label==='no'?'No está':event.label==='dudoso'?'Dudoso':'Pendiente';
+ let names={'perturbador':'Sí, perturbador','lejano':'Sí, lejano'};
+ card.querySelector('.badge').textContent=event.label==='si'?(names[event.subtype]||'Sí · falta elegir tipo'):event.label==='no'?'No está':'Pendiente';
  for(const button of card.querySelectorAll('.actions button')){
-  let selected=button.dataset.label===event.label&&(event.label!=='si'||button.dataset.subtype===(event.subtype||'sin_precisar'));
+  let selected=button.dataset.label===event.label&&(event.label!=='si'||button.dataset.subtype===event.subtype);
   button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
  }
 }
@@ -150,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             all_events = events()
             current = labels()
             selected = [r for r in all_events if category == 'all' or
-                        (category == 'pending' and r['number'] not in current) or
+                        (category == 'pending' and current.get(r['number'], {}).get('label') not in CHOICES) or
                         (r['number'] in current and current[r['number']]['label'] == category)]
             selected.reverse()
             result = []
@@ -224,8 +222,8 @@ class Handler(BaseHTTPRequestHandler):
             note = payload.get('note', '')
             if choice not in CHOICES or not isinstance(note, str) or len(note) > 1000:
                 raise ValueError('Etiqueta o nota inválida')
-            subtype = payload.get('subtype', 'sin_precisar') if choice == 'si' else None
-            if subtype is not None and subtype not in SUBTYPES:
+            subtype = payload.get('subtype') if choice == 'si' else None
+            if choice == 'si' and subtype not in SUBTYPES:
                 raise ValueError('Tipo de sonido inválido')
             with LOCK:
                 record = next((r for r in events() if r['number'] == number), None)
