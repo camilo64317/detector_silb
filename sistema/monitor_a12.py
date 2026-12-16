@@ -17,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -311,7 +312,8 @@ def run(args):
         pool.shutdown(wait=True, cancel_futures=True)
         raise
     capture = Capture()
-    window_files = [output / f'window-channel-{channel}.wav' for channel in range(CHANNELS)]
+    scratch = Path(tempfile.mkdtemp(prefix='detector-a12-', dir='/dev/shm'))
+    window_files = [scratch / f'window-channel-{channel}.wav' for channel in range(CHANNELS)]
     prior = deque(maxlen=4)
     active = None
     low_count = 0
@@ -412,6 +414,7 @@ def run(args):
             print(f'A12 monitor: candidato incompleto guardado {record["audio"]}', flush=True)
         for window_file in window_files:
             window_file.unlink(missing_ok=True)
+        scratch.rmdir()
         if capture.errors:
             print(f'A12 monitor: audio: {capture.errors}', file=sys.stderr)
 

@@ -2,6 +2,8 @@
 
 Esta adaptación usa el extractor y el modelo original de `detector_silb`. El repositorio de UserLAnd, su inventario y el corpus de entrenamiento permanecen intactos. El monitor A12 guarda sus archivos en `/opt/research-platform/evidence/a12-v006`.
 
+La comparación con el ciclo de 100 ms del sistema anterior, las mediciones de rendimiento y el plan de reentrenamiento están en [REENTRENAMIENTO_A12.md](REENTRENAMIENTO_A12.md).
+
 ## Audio comprobado en este dispositivo
 
 - ALSA `hw:0,1`, dos canales. Ruta de prueba: ADC1 por preamplificador 1 y ADC3 por preamplificador 2. La asignación física exacta de los dos orificios de micrófono aún debe comprobarse tapando cada uno por separado.
