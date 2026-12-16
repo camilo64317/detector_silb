@@ -231,7 +231,8 @@ def load_last_chain(output, manifest):
     return number, prior
 
 
-def store_event(output, manifest, number, prior_hash, windows, model_hash, reason, archive_mode=False):
+def store_event(output, manifest, number, prior_hash, windows, model_hash, reason,
+                selection_threshold):
     event_dir = output / 'events' / datetime.now(timezone.utc).strftime('%Y-%m-%d')
     event_dir.mkdir(parents=True, exist_ok=True)
     name = f'EVT_A12_{number:06d}_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}'
@@ -254,6 +255,7 @@ def store_event(output, manifest, number, prior_hash, windows, model_hash, reaso
         'analog_gain_db': [18, 30],
         'model_input': 'both channels independently resampled 48000 -> 44100 Hz with scipy.resample_poly',
         'model_sha256': model_hash,
+        'selection_threshold': selection_threshold,
         'probabilities_class_1': [window['probability'] for window in windows],
         'channel_probabilities_class_1': [window['channel_probabilities'] for window in windows],
         'channel_rms_dbfs': [window['rms_dbfs'] for window in windows],
@@ -262,7 +264,7 @@ def store_event(output, manifest, number, prior_hash, windows, model_hash, reaso
         'audio_sha256': audio_hash,
         'prior_chain_sha256': prior_hash,
         'chain_sha256': chain_hash,
-        'classification': ('continuous archive; human validation pending' if archive_mode
+        'classification': ('continuous archive; human validation pending' if selection_threshold == 0
                            else 'model candidate; human validation pending'),
         'end_reason': reason,
     }
@@ -319,7 +321,8 @@ def run(args):
     requested_stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: requested_stop.set())
     signal.signal(signal.SIGINT, lambda *_: requested_stop.set())
-    print(f'A12 monitor: output={output} model={model_hash[:16]} seconds={args.seconds}', flush=True)
+    print(f'A12 monitor: output={output} model={model_hash[:16]} '
+          f'selection_threshold={args.threshold} seconds={args.seconds}', flush=True)
     try:
         capture.start()
         start = time.monotonic()
@@ -390,7 +393,7 @@ def run(args):
                     reason = 'silence_after_candidate' if low_count >= 3 else 'maximum_20_windows'
                     ensure_free_space(output, args.minimum_free_gb)
                     record = store_event(output, manifest, number, chain, active, model_hash,
-                                         reason, archive_mode=args.threshold == 0)
+                                         reason, selection_threshold=args.threshold)
                     chain = record['chain_sha256']
                     print(f'A12 monitor: evento {number} ({len(active)} s) {record["audio"]}', flush=True)
                     active = None
@@ -404,7 +407,8 @@ def run(args):
             number += 1
             ensure_free_space(output, args.minimum_free_gb)
             record = store_event(output, manifest, number, chain, active, model_hash,
-                                 'monitor_stopped_during_candidate', archive_mode=args.threshold == 0)
+                                 'monitor_stopped_during_candidate',
+                                 selection_threshold=args.threshold)
             print(f'A12 monitor: candidato incompleto guardado {record["audio"]}', flush=True)
         for window_file in window_files:
             window_file.unlink(missing_ok=True)

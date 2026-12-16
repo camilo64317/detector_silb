@@ -15,7 +15,7 @@ En cada ventana de un segundo, `features_exquisitos_v7.py` aplica preénfasis de
 | Ataque y decaimiento | 4 | Tasa y duración de cada fase |
 | Tonalidad derivada de MFCC | 3 | Dispersión y relación entre coeficientes |
 
-El vector pasa por el `StandardScaler` guardado en el modelo y después por un `RandomForestClassifier` de 300 árboles. El monitor calcula una probabilidad por canal y usa la mayor para el registro. Desde el 16 de diciembre el umbral **de guardado** es cero: la probabilidad no decide qué audio conservar; sigue siendo una ayuda para ordenar la revisión.
+El vector pasa por el `StandardScaler` guardado en el modelo y después por un `RandomForestClassifier` de 300 árboles. El monitor calcula una probabilidad por canal y usa la mayor para el registro. El 16 de diciembre se archivó audio continuo con umbral cero desde las 03:59 hasta las 04:37 UTC. Después se elevó el umbral de guardado a **0,25** para reducir los falsos candidatos observados. Esta decisión afecta qué audio futuro se conserva; no cambia el cálculo de la huella ni el WAV original de eventos ya guardados.
 
 El archivo `modelo_v7_0_ponderado.pkl` tiene SHA-256 `d274871ffbded4978eedc56add541bcfd2f5ad6c0dab4baf63ec028603e733a4`, espera 365 valores y declara 113 positivos, 767 negativos y F1 medio de 0,8096 en validación histórica. Esta métrica no mide el rendimiento en el A12.
 

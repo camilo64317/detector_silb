@@ -41,7 +41,7 @@ while [ "$stopping" -eq 0 ]; do
             echo "$(date -u +%FT%TZ) iniciando monitor nocturno" >> "$log"
             runuser -u microlinux -- env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
                 "$python" "$project/sistema/monitor_a12.py" \
-                --seconds 0 --night-only --threshold 0 --minimum-free-gb 4 \
+                --seconds 0 --night-only --threshold 0.25 --minimum-free-gb 4 \
                 --output "$output" >> "$log" 2>&1 &
             child=$!
             wait "$child"

@@ -64,6 +64,8 @@ El archivo `observations-20261212.jsonl` conserva una línea 19 dañada con 9.90
 
 A petición del usuario se cambió después el umbral de guardado a **0**. Desde el evento 7, el monitor guarda todo el audio nocturno en tramos consecutivos de hasta 20 segundos. Las puntuaciones quedan sólo como referencia para revisión humana. El PCM24 estéreo a 48 kHz ocupa aproximadamente 1,04 GB/h. Para proteger el sistema, el monitor se detiene antes de bajar de 4 GiB libres y no borra grabaciones. Vigilar `df -h /opt/research-platform` y planear archivo externo o una política de retención explícita.
 
+El 16 de diciembre a las **04:37:59 UTC** (23:37:59 en Bogotá), tras la revisión del usuario de los audios de 23:00–23:34, el umbral de guardado subió a **0,25**. En esos 35 minutos, 104 WAV completos fueron etiquetados «No está». Una simulación del registro de probabilidades indicó que 0,25 habría conservado 13 tramos y aproximadamente el 9 % del audio, frente al archivo continuo. Los cuatro «Sí» históricos superaron 0,392, pero aún no hay suficientes ejemplos lejanos para estimar su recuperación con el nuevo umbral. Desde este cambio, los WAV nuevos registran `selection_threshold` en sus metadatos. Los sonidos por debajo de 0,25 sólo dejan puntuaciones y niveles en `observations-YYYYMMDD.jsonl`; su audio no podrá reconstruirse si no activaron un evento.
+
 ## Revisión humana local
 
 `sistema/revision_a12.py` sirve una página en **127.0.0.1:8765**, sólo en el teléfono. El mismo hook DHCP la reinicia tras un arranque; `control_a12.sh status` muestra ambos servicios. Desde Windows u otro equipo con el alias SSH, abrir un túnel y luego el navegador:
